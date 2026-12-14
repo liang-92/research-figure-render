@@ -1,0 +1,136 @@
+# Chart selection decision table.
+# Evaluated top-down; the first rule whose `when` clauses all hold wins.
+# Every clause must be satisfied. Keys are structure descriptors produced by
+# figure_spec.build_descriptors(); no I/O and no model judgement is involved.
+#
+# Descriptor vocabulary
+#   has_time            bool   a datetime column exists and is usable as x
+#   n_nominal           int    number of nominal columns usable as x/group/facet
+#   n_numeric           int    number of numeric measure columns
+#   n_rows              int    usable rows
+#   cardinality         int    distinct levels of the primary nominal field
+#   n_levels            int    distinct levels of the secondary nominal field
+#   cell_count          int    cardinality * n_levels
+#   has_replicates      bool   >1 observation per (x, group) cell
+#   part_of_whole       bool   caller declared the values are shares of one total
+#   y_span_ratio        float  max/min of the y measure (>0)
+#   rows_per_level_min  int    smallest group size
+
+rules:
+  - id: heatmap_two_way
+    when:
+      n_nominal: ">=2"
+      cell_count: ">=24"
+    chart: heatmap
+    reason: "two nominal factors with >=24 cells: colour-encoded matrix avoids unreadable grouped bars"
+
+  - id: grouped_bar
+    when:
+      n_nominal: ">=2"
+      cell_count: ">=4"
+      cell_count: "<=23"
+    chart: grouped_bar
+    reason: "two nominal factors, few cells: grouped bars keep level-by-level comparison on one axis"
+
+  - id: heatmap_time_many_levels
+    when:
+      has_time: true
+      cardinality: ">=7"
+      n_time_levels: ">=3"
+    chart: heatmap_time
+    reason: "many levels over several time points: a level-by-time colour matrix stays legible where 11 overlaid lines do not"
+
+  - id: multiline_time
+    when:
+      has_time: true
+      n_nominal: ">=1"
+      cardinality: ">=2"
+      cardinality: "<=6"
+    chart: multiline
+    reason: "time series split by <=6 groups: shared x axis, one line per group"
+
+  - id: line_time
+    when:
+      has_time: true
+    chart: line
+    reason: "ordered time x with a single measure: line, never parallel bars"
+
+  - id: scatter_colour_third
+    when:
+      n_numeric: ">=3"
+      n_rows: ">=8"
+    chart: scatter_colour
+    reason: "three numeric measures: x/y position plus a colourbar for the third, never a forced single axis"
+
+  - id: scatter_xy
+    when:
+      n_numeric: "==2"
+    chart: scatter
+    reason: "two continuous measures: scatter shows the joint distribution that a bar of means destroys"
+
+  - id: bar_error
+    when:
+      n_nominal: "==1"
+      has_replicates: true
+      cardinality: "<=8"
+    chart: bar_error
+    reason: "one nominal factor with replicates: bars of the mean plus a dispersion whisker"
+
+  - id: bar
+    when:
+      n_nominal: "==1"
+      cardinality: "<=8"
+    chart: bar
+    reason: "one nominal factor, <=8 unordered levels: vertical bars"
+
+  - id: hbar
+    when:
+      n_nominal: "==1"
+    chart: hbar
+    reason: "more than 8 unordered levels: horizontal bars keep every tick label legible"
+
+  - id: violin
+    when:
+      n_numeric: ">=1"
+      n_rows: ">=20"
+    chart: violin
+    reason: "one measure, many observations, no grouping: show the distribution, not its mean"
+
+  - id: histogram
+    when:
+      n_numeric: ">=1"
+    chart: histogram
+    reason: "fallback for a single measure: binned frequency with an explicit bin rule"
+
+# Pie is never selected automatically. It is only allowed when the caller
+# declares part_of_whole and the levels are few enough to read.
+pie_policy:
+  auto: false
+  requires_flag: part_of_whole
+  max_levels: 6
+  fallback: hbar
+
+# Hard prohibitions checked again in qc.py. Six of them, each with a trigger case
+# under selftest/prohibitions/ so the check is proven to fire, not just declared.
+prohibitions:
+  - id: no_pie_for_unordered
+    rule: "chart == 'pie' and not part_of_whole"
+    why: "pie slices of unordered categories invite angle comparisons the eye cannot make"
+  - id: no_parallel_bars_for_time
+    rule: "chart in ('bar','bar_error','grouped_bar','hbar') and has_time"
+    why: "parallel bars break the continuity of a time axis"
+  - id: no_single_axis_multivariable
+    rule: "n_numeric >= 3 and chart in ('bar','bar_error','line','histogram')"
+    why: "three measures on one axis force a false common scale"
+  - id: no_truncated_bar_baseline
+    rule: "chart in ('bar','bar_error','grouped_bar','hbar') and y_min > 0"
+    why: "a bar cut off above zero exaggerates ratios; length no longer encodes magnitude"
+  - id: no_dual_axis_unexplained
+    rule: "spec.axes.secondary present and annotations.dual_axis_note empty"
+    why: "two y scales make any two curves look correlated; without a stated reason the chart is unreadable"
+  - id: no_rainbow_for_continuous
+    rule: "encoding.color.type == 'continuous' and cmap in ('jet','rainbow','hsv','gist_rainbow','nipy_spectral')"
+    why: "rainbow ramps are not perceptually uniform: equal data steps get unequal visual steps and the order is not monotone in lightness"
+  - id: no_truncated_axis_unannotated
+    rule: "chart in ('line','multiline','scatter','scatter_colour') and y_lower > data_min + 0.05*span and annotations.axis_cut_note empty"
+    why: "a value axis that starts above the lowest observation magnifies small differences; the reader must be told the axis was cut, or the comparison is read as larger than it is"

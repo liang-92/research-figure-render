@@ -1,0 +1,89 @@
+{
+  "ok": true,
+  "rules": 7,
+  "fired": 7,
+  "false_positive_on_honest_spec": [],
+  "baseline_verdict": "pass",
+  "rows": [
+    {
+      "rule": "no_pie_for_unordered",
+      "mutation": "turn the chart into a pie for unordered levels",
+      "data": "_t/prohibitions/cov_line.csv",
+      "fired": true,
+      "fired_rules": [
+        "no_pie_for_unordered"
+      ],
+      "verdict": "fail",
+      "check_status": "fail"
+    },
+    {
+      "rule": "no_parallel_bars_for_time",
+      "mutation": "draw a time series as parallel bars",
+      "data": "_t/prohibitions/cov_line.csv",
+      "fired": true,
+      "fired_rules": [
+        "no_parallel_bars_for_time",
+        "no_truncated_bar_baseline"
+      ],
+      "verdict": "fail",
+      "check_status": "fail"
+    },
+    {
+      "rule": "no_single_axis_multivariable",
+      "mutation": "plot three measured columns on one y axis",
+      "data": "selftest/cases/prohibitions/three_measures.csv",
+      "fired": true,
+      "fired_rules": [
+        "no_single_axis_multivariable",
+        "no_truncated_axis_unannotated"
+      ],
+      "verdict": "fail",
+      "check_status": "fail"
+    },
+    {
+      "rule": "no_truncated_bar_baseline",
+      "mutation": "start a bar chart above zero",
+      "data": "_t/prohibitions/cov_line.csv",
+      "fired": true,
+      "fired_rules": [
+        "no_parallel_bars_for_time",
+        "no_truncated_bar_baseline"
+      ],
+      "verdict": "fail",
+      "check_status": "fail"
+    },
+    {
+      "rule": "no_dual_axis_unexplained",
+      "mutation": "add a second y axis and state no reason",
+      "data": "_t/prohibitions/cov_line.csv",
+      "fired": true,
+      "fired_rules": [
+        "no_dual_axis_unexplained"
+      ],
+      "verdict": "fail",
+      "check_status": "fail"
+    },
+    {
+      "rule": "no_rainbow_for_continuous",
+      "mutation": "colour a continuous field with jet",
+      "data": "_t/prohibitions/cov_line.csv",
+      "fired": true,
+      "fired_rules": [
+        "no_rainbow_for_continuous"
+      ],
+      "verdict": "fail",
+      "check_status": "fail"
+    },
+    {
+      "rule": "no_truncated_axis_unannotated",
+      "mutation": "cut a line chart's y axis above the data minimum",
+      "data": "_t/prohibitions/cov_line.csv",
+      "fired": true,
+      "fired_rules": [
+        "no_truncated_axis_unannotated"
+      ],
+      "verdict": "fail",
+      "check_status": "fail"
+    }
+  ]
+}

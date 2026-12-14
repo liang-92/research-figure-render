@@ -1,0 +1,47 @@
+# Colour and shape encoding. The first six colours are Okabe-Ito, chosen because
+# they stay separable under deuteranopia, protanopia and grayscale printing.
+# Order is fixed: series i always takes colour i and marker i, so two runs of the
+# same data produce the same picture.
+categorical:
+  - {name: blue,    hex: "#0072B2", marker: o}
+  - {name: orange,  hex: "#E69F00", marker: s}
+  - {name: green,   hex: "#009E73", marker: "^"}
+  - {name: vermillion, hex: "#D55E00", marker: "D"}
+  - {name: purple,  hex: "#CC79A7", marker: v}
+  - {name: sky,     hex: "#56B4E9", marker: P}
+  - {name: yellow,  hex: "#F0E442", marker: X}
+  - {name: grey,    hex: "#7A7A7A", marker: "*"}
+
+# When a series count exceeds the categorical list, switch to a sequential ramp
+# and add markers, instead of inventing more hues.
+overflow_policy:
+  # Six is the honest ceiling: beyond it the palette stops separating in
+  # grayscale (yellow and sky sit at similar luminance), so series 7+ switch to a
+  # sequential ramp and rely on marker shape as the redundant channel.
+  max_categorical: 6
+  strategy: sequential_plus_marker
+  sequential_cmap: viridis
+
+# Single-series emphasis: one accent colour, one neutral for context.
+emphasis:
+  primary: "#0072B2"
+  secondary: "#B8B8B8"
+  highlight: "#D55E00"
+
+# Sequential / diverging maps for continuous encodings, checked for monotone
+# lightness so they survive grayscale.
+sequential: viridis
+diverging: RdBu_r
+colorbar:
+  outline_pt: 0.5
+  ticks: 4
+  label_pt: 7
+
+# Significance glyph ladder, ASCII only so no journal font substitution breaks it.
+significance:
+  mode: letters
+  levels: [0.001, 0.01, 0.05]
+  glyphs: ["***", "**", "*"]
+  ns_glyph: "ns"
+  bracket_pt: 0.7
+  bracket_step_frac: 0.06

@@ -1,0 +1,50 @@
+# Analysis thresholds used to *build* the figure (error bars, significance) and
+# to audit it afterwards. Keeping them here means the figure code never embeds a
+# p-value cut-off.
+normality:
+  test: shapiro
+  alpha: 0.05
+  min_n: 3
+  # With n below min_n normality is untestable, so the non-parametric branch wins.
+  fallback_when_small: nonparametric
+
+variance:
+  test: levene
+  alpha: 0.05
+
+dispersion:
+  # Chosen per group after the normality decision above.
+  normal: sem        # mean +- standard error of the mean
+  nonnormal: iqr     # median, whiskers = 25th/75th percentile
+  definition_text:
+    sem: "mean ± SEM"
+    iqr: "median, box = IQR (25th–75th), whiskers = 1.5×IQR"
+    sd: "mean ± SD"
+
+significance:
+  enabled: true
+  control: first_level      # first_level | name:<level> | none
+  test_normal: welch_t
+  test_nonnormal: mannwhitney_u
+  alpha: 0.05
+  correction: benjamini_hochberg
+  min_group_n: 3
+  max_comparisons: 12
+  annotation: letters
+
+axis:
+  # Auto-log only when the data span is extreme; the choice is recorded and audited.
+  auto_log_span_ratio: 1000
+  auto_log_min_positive: true
+  zero_baseline_charts: [bar, bar_error, grouped_bar, hbar]
+  y_pad_frac: 0.05
+  y_top_headroom_frac: 0.15
+
+replicates:
+  # A cell counts as replicated only if it has at least this many observations.
+  min_per_cell: 2
+
+determinism:
+  sort_levels: natural        # natural | value | input_order
+  float_format: "%.6g"
+  seed: 20261214

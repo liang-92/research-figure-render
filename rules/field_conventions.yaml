@@ -1,0 +1,98 @@
+# Field conventions: how a raw table becomes typed roles.
+# Everything here is data, not code. Adding a domain means adding a synonym
+# line, never editing a script.
+normalisation:
+  strip_whitespace: true
+  casefold: true
+  strip_unit_from_header: true     # "表达量 (mg/L)" -> "表达量" + unit
+  strip_bom: true
+  unify_nulls: ["", "na", "n/a", "nan", "null", "none", "-", "--", "无", "缺失", "未测"]
+
+# Header synonyms are matched after normalisation. First hit wins.
+role_synonyms:
+  time:
+    - date
+    - datetime
+    - time
+    - timestamp
+    - day
+    - week
+    - month
+    - 日期
+    - 时间
+    - 天
+    - 周
+    - 月
+  id_key:
+    - id
+    - sample_id
+    - subject_id
+    - patient_id
+    - 编号
+    - 样本号
+    - 受试者
+  nominal:
+    - group
+    - treatment
+    - condition
+    - genotype
+    - strain
+    - arm
+    - site
+    - batch
+    - sex
+    - gender
+    - 分组
+    - 处理
+    - 基因型
+    - 性别
+    - 批次
+  measure:
+    - value
+    - score
+    - expression
+    - concentration
+    - level
+    - rate
+    - ratio
+    - yield
+    - intensity
+    - abundance
+    - weight
+    - 数值
+    - 浓度
+    - 表达量
+    - 含量
+    - 速率
+    - 产率
+    - 强度
+
+# Measures whose name matches this list are preferred as the y axis when several
+# numeric columns survive. No hit falls back to the column with the widest range.
+measure_priority:
+  - expression
+  - concentration
+  - level
+  - value
+  - score
+  - yield
+  - 表达量
+  - 浓度
+  - 含量
+
+# Unit patterns recognised inside a header, e.g. "浓度(mg/L)".
+unit_pattern: '[(（]\s*([^)）]{1,20})\s*[)）]\s*$'
+
+# Type inference thresholds
+type_inference:
+  numeric_parse_ratio: 0.9      # share of non-null values that must parse as float
+  datetime_parse_ratio: 0.85
+  nominal_max_unique_ratio: 0.5 # unique/rows above this is treated as an id, not a factor
+  max_levels_for_x: 12
+
+# Panel layout when a nominal field has too many levels to keep one axis legible.
+facets:
+  threshold_levels: 8
+  max_cols: 4
+  share_y: true
+  share_x: false

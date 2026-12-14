@@ -1,0 +1,62 @@
+# 最小示例（示例数据，不是真实实验结果）
+
+`example_case.csv` 是人为构造的示例：3 组 × 3 个重复，列名带单位。
+
+```
+group,value (mg/L)
+control,10.2
+control,11.1
+control,9.8
+treated,15.4
+treated,16.2
+treated,14.9
+rescue,11.8
+rescue,12.4
+rescue,11.1
+```
+
+## 调用
+
+```bash
+python scripts/run_case.py --data examples/example_case.csv --outdir /tmp/demo
+```
+
+## 实际输出（本机 2026-12-14）
+
+控制台：
+
+```json
+{"ok": true, "status": "ok",
+ "figure": {"vector": ["/tmp/demo/figures/example_case_bar_error.pdf", "/tmp/demo/figures/example_case_bar_error.svg"],
+            "raster": "/tmp/demo/figures/example_case_bar_error.png",
+            "dpi": 300, "size_mm": [89, 60]},
+ "checks": {"chart": "bar_error", "checks_total": 23, "checks_passed": 18, "checks_failed": [], "verdict": "pass"},
+ "anomalies": 0}
+```
+
+选型理由（写进 `figure_spec.json` 的 `chart` 段）：
+
+```json
+{"type": "bar_error", "rule": "bar_error",
+ "reason": "one nominal factor with replicates: bars of the mean plus a dispersion whisker"}
+```
+
+图注（`figure_notes.md` 首行）：
+
+> bar error of value (mg/L) by group. Marks show mean ± SEM. Differences vs control tested with
+> BH-adjusted pairwise tests (alpha=0.05). n per level is given in the source table.
+
+产物清单：
+
+| 文件 | 说明 |
+| --- | --- |
+| `figures/example_case_bar_error.pdf` / `.svg` | 矢量图，文字可检索，字体已嵌入 |
+| `figures/example_case_bar_error.png` | 1051 × 709 px，300 dpi |
+| `work/figure_spec.json` | 选型轨迹、轴范围、误差线定义、显著性 |
+| `work/qc.json` | 23 项核对，失败 0 |
+| `figure_notes.md` | 图注 + 元素映射表 |
+| `result.json` | 核对结论与可复跑命令 |
+
+## 更换数据时只需改一处
+
+把 `--data` 指向自己的表即可。列名不是 `group` / `value` 也能用：`role_synonyms` 覆盖常见中英文列名，也可以按 `references/field-conventions.md` 加自己的同义词。

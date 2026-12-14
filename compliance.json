@@ -1,0 +1,117 @@
+{
+  "root": ".",
+  "total_bytes": 337879,
+  "checks": [
+    {
+      "id": "file_count",
+      "name": "text files <= 50",
+      "status": "pass",
+      "detail": {
+        "count": 48
+      },
+      "severity": "P0"
+    },
+    {
+      "id": "per_file_size",
+      "name": "each file <= 500 KB",
+      "status": "pass",
+      "detail": {
+        "offenders": []
+      },
+      "severity": "P0"
+    },
+    {
+      "id": "total_size",
+      "name": "package total <= 2 MB",
+      "status": "pass",
+      "detail": {
+        "bytes": 337879
+      },
+      "severity": "P0"
+    },
+    {
+      "id": "no_binary",
+      "name": "no binary payloads",
+      "status": "pass",
+      "detail": {
+        "offenders": []
+      },
+      "severity": "P0"
+    },
+    {
+      "id": "no_base64_blobs",
+      "name": "no base64-sized single lines",
+      "status": "pass",
+      "detail": {
+        "offenders": []
+      },
+      "severity": "P1"
+    },
+    {
+      "id": "utf8",
+      "name": "every text file decodes as UTF-8",
+      "status": "pass",
+      "detail": {
+        "offenders": []
+      },
+      "severity": "P0"
+    },
+    {
+      "id": "no_symlink",
+      "name": "no symbolic links",
+      "status": "pass",
+      "detail": {
+        "offenders": []
+      },
+      "severity": "P0"
+    },
+    {
+      "id": "no_credentials",
+      "name": "no embedded keys or passwords",
+      "status": "pass",
+      "detail": {
+        "offenders": []
+      },
+      "severity": "P0"
+    },
+    {
+      "id": "frontmatter",
+      "name": "SKILL.md has name + description and stays under 8 KB",
+      "status": "pass",
+      "detail": {
+        "ok": true,
+        "has_frontmatter": true,
+        "name": "research-figure-render",
+        "description_chars": 127,
+        "bytes": 6499,
+        "max_bytes": 8192,
+        "extra_keys": []
+      },
+      "severity": "P0"
+    }
+  ],
+  "findings": {
+    "file_count": 48,
+    "total_bytes": 337879,
+    "binary": [],
+    "symlinks": [],
+    "credentials": [],
+    "too_large": [],
+    "non_utf8": [],
+    "long_lines": []
+  },
+  "frontmatter": {
+    "ok": true,
+    "has_frontmatter": true,
+    "name": "research-figure-render",
+    "description_chars": 127,
+    "bytes": 6499,
+    "max_bytes": 8192,
+    "extra_keys": []
+  },
+  "p0": [],
+  "p1": [],
+  "verdict": "pass",
+  "files": 48,
+  "total_kb": 330.0
+}

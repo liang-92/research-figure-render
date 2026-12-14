@@ -1,0 +1,94 @@
+# Export specification. Physical size is authoritative; pixel size follows from dpi.
+# width_mm / height_mm are the *figure* box, before the journal trims whitespace.
+profiles:
+  single_column:
+    width_mm: 89
+    height_mm: 60
+    dpi: 300
+    max_height_mm: 200
+    note: "one-column figure, 89 mm text width"
+  one_half_column:
+    width_mm: 120
+    height_mm: 80
+    dpi: 300
+    max_height_mm: 200
+  double_column:
+    width_mm: 183
+    height_mm: 90
+    dpi: 300
+    max_height_mm: 220
+  slide:
+    width_mm: 254
+    height_mm: 143
+    dpi: 200
+
+default_profile: single_column
+
+# Which raster/vector pairs are produced. pdf and svg are text-searchable,
+# png is the review copy; tiff is optional for journals that demand it.
+formats:
+  vector: [pdf, svg]
+  raster: [png]
+  optional_raster: [tiff]
+  raster_dpi_min: 300
+  tiff_compression: lzw
+
+# Fonts are resolved from this ordered list against the installed families.
+fonts:
+  cjk:
+    - Source Han Sans SC
+    - Microsoft YaHei
+    - Noto Sans SC
+    - Noto Sans CJK SC
+    - SimHei
+    - PingFang SC
+    - WenQuanYi Zen Hei
+  latin:
+    - Arial
+    - Helvetica
+    - Liberation Sans
+    - DejaVu Sans
+  fallback: DejaVu Sans
+  # A real fallback chain keeps CJK and Latin in one string when a single
+  # family cannot cover both scripts.
+  pdf_fonttype: 42
+  svg_fonttype: none
+  embed: true
+
+# Line weights in points, applied by theme.apply_theme
+lines:
+  axis_spine_pt: 0.75
+  tick_width_pt: 0.75
+  data_line_pt: 1.25
+  error_bar_pt: 0.9
+  marker_size_pt2: 12
+  bar_edge_pt: 0.6
+  grid_pt: 0.4
+
+# Minimum legibility rules, checked in qc.py
+legibility:
+  min_font_pt: 6.0
+  tick_label_rotation_max_deg: 45
+  max_legend_entries_inline: 6
+  # Colour separation. One formula decides, the other is printed for reference:
+  #   min_cvd_delta_e_2000  CIEDE2000 dE00 after a Machado 2009 severity-1.0
+  #                         simulation. THIS is the only judging metric. Threshold
+  #                         10.0 is project calibration, not a quotation: the
+  #                         just-noticeable difference for dE00 is about 2 units
+  #                         (Sharma, Wu & Dalal 2005 test data; Mahy et al. 1994
+  #                         put the CIE76 JND at 2.3), so 10 sits roughly five JND
+  #                         away and survives a projector or a light print. Change
+  #                         the number only with a new boundary test.
+  #                         CIE76 dE*ab is reported beside it as reference only:
+  #                         the two metrics live on different scales, so a single
+  #                         threshold must never be applied to both.
+  #   min_grayscale_luminance_gap  WCAG 2.1 relative luminance. A gap of 0.08 is
+  #                        8.05 L* units at mid-tone (Y 0.20 -> 0.28) and 11.65
+  #                        down to 5.36 L* units across Y 0.10 to 0.40. This gate is
+  #                        independent of dE00: it asks whether the pair survives a
+  #                        pure grayscale print, not whether the hues differ.
+  # The boundary behaviour of both gates is pinned by selftest/run_colour_audit.py,
+  # with the bracketing values computed in the same formula as the threshold.
+  min_grayscale_luminance_gap: 0.08
+  min_cvd_delta_e_2000: 10.0
+  min_tick_density_mm: 8.0

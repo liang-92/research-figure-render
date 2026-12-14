@@ -1,0 +1,25 @@
+sample_id,genotype,expression (a.u.)
+WT-1,WT,11.59
+WT-2,WT,12.65
+WT-3,WT,13.62
+WT-4,WT,13.53
+WT-5,WT,11.64
+WT-6,WT,13.34
+WT-7,WT,11.0
+WT-8,WT,12.27
+KO-1,KO,5.59
+KO-2,KO,5.69
+KO-3,KO,6.32
+KO-4,KO,6.19
+KO-5,KO,4.58
+KO-6,KO,5.55
+KO-7,KO,7.26
+KO-8,KO,5.55
+Rescue-1,Rescue,11.73
+Rescue-2,Rescue,9.86
+Rescue-3,Rescue,12.08
+Rescue-4,Rescue,13.05
+Rescue-5,Rescue,9.91
+Rescue-6,Rescue,8.7
+Rescue-7,Rescue,11.34
+Rescue-8,Rescue,11.14

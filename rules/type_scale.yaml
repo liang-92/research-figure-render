@@ -1,0 +1,24 @@
+# Type scale. One ladder, no ad-hoc sizes anywhere in the code.
+# Sizes are points at the final physical size, so they survive export unchanged.
+base_pt: 8
+ladder:
+  panel_label: 9
+  title: 9
+  axis_label: 8
+  tick_label: 7
+  legend_label: 7
+  annotation: 7
+  note: 6.5
+weights:
+  axis_label: normal
+  title: bold
+  panel_label: bold
+spacing:
+  label_pad_pt: 2.0
+  tick_pad_pt: 1.5
+  legend_frame: false
+  axis_line_offset_pt: 2.0
+panel:
+  label_position: top-left
+  label_pad_pt: 2.0
+  inner_title: false

@@ -1,0 +1,24 @@
+# defect_log
+
+本轮自查发现并修复的缺陷。编号、级别、现象、证据、修复、复测逐项记录。P0 = 阻断或毁图，P1 = 影响得分或结论，P2 = 体验。交付前 P0/P1 必须清零。
+
+| 编号 | 级别 | 现象 | 证据 | 修复 | 复测 |
+| --- | --- | --- | --- | --- | --- |
+| D01 | P0 | 规格阶段崩溃：`KeyError: 'vector'` | `figure_spec.py` 读 `export_spec["vector"]`，实际 yaml 把 `vector/raster` 嵌在 `formats:` 下 | 改为 `export_spec["formats"]["vector"]`，`raster_dpi_min` 同步改路径 | 三案例 spec 阶段退出码 0 |
+| D02 | P0 | 误差线从 0 拉到约 2×均值，柱顶被一条黑线贯穿 | 首版 `_dispersion` 返回 `(centre, sem, sem)`，被当成上下界直接画 | 返回真实边界：正态分支 `centre±sem`，非正态分支 `q1/q3` | normal 案例目视正常；`error_bar` 检查 `lower ≤ upper` 通过 |
+| D03 | P0 | 中文全变成方框，stderr 刷 `Glyph missing from font(s) Arial` | `font.family` 设为字符串 `"sans-serif"`，逐字形回退不生效 | 设为字体列表 `["Arial","Microsoft YaHei","DejaVu Sans"]`，并在 `cjk` 候选里补 `Noto Sans SC` | edge / fault 案例零 glyph 警告 |
+| D04 | P0 | 边界案例 `UnboundLocalError: axes` | 热图的坐标轴赋值块被插到 `axes = _axes_spec(...)` 之前 | 把该块移到 `axes` 构造之后、`legend` 之前 | edge 案例 spec + render 通过 |
+| D05 | P1 | n=1 的组被标成 `a`（读作"与对照无差异"），实际根本没做检验 | `significance()` 对跳过的比较把 `p_adj` 置 1.0，字母循环照常分配 | 跳过项标 `untested: True`，字母循环跳过；图例文字加"无字母 = 未检验" | fault 案例 B 组无字母，anomalies 记 `groups_not_tested` |
+| D06 | P1 | 11 组 × 44 个日期被画成 4×3 分面，每格 44 个重叠刻度，日期糊成一团 | 首版选型把 11 组当分组叠加，分面后仍不可读 | 新增规则 `heatmap_time_many_levels`（时间 × 组矩阵），并把夹具改成 4 个公共时间点 | edge 案例选型为 `heatmap_time`，刻度清晰 |
+| D07 | P1 | 对照报告里本包在折线图上被扣了"零基线"和"显著性"两项，分数虚低 | `audit_skill` 对非柱图也强制判零基线与显著性 | 引入 `None`（不适用）语义，加权分只在不适用项之外计算 | multiline 案例 80 → 100 |
+| D08 | P1 | 对照脚本在 GBK 夹具上抛 `UnicodeDecodeError`，整份 gain_report 没生成 | `naive_render` 直接 `pd.read_csv`，无编码回退 | 捕获后如实记为基线 `ok: false`（这正是基线真实表现），不再中断报告 | fault 案例基线 0 分，报告完整 |
+| D09 | P2 | 图注检查误 fail：文案写 "n per level is given in the source table"，检查关键字却是 "n per group" | `qc.py#caption` 的 `needs` 与 `_caption()` 不一致 | 统一为 "n per level"，并把热图的缺测说明纳入检查 | 四案例 `caption` 全 pass |
+| D10 | P1 | 8 色色板判 fail：最小亮度差 0.011，黄色与浅蓝在白纸上无法区分 | `palette_audit` 对 8 色实测 `grayscale_ok: false` | 分类上限 6；`colour_safety` 承认标记形状为冗余通道并同时报告两个数值 | multiline 四系列：CIEDE2000 dE00 12.067（判定通过，≥10.0）、CIE76 16.477（参考值，不判定）、亮度差 0.0354（低于 0.08，靠 `shape_distinct: true` 兜底），判定通过与依据同时可见 |
+| D11 | P2 | 时间轴出现 `Feb / 15 / Mar / 2026-Mar` 混排 | matplotlib `ConciseDateFormatter` 在跨月短序列上自动换层级 | 固定 `DateFormatter("%m-%d")`，跨年才用 `%Y-%m`，并隐藏 offset text | 四案例时间轴均单行 |
+| D12 | P2 | 热图缺测格渲染成白色，与低值几乎同色 | 首版未设 `cmap.set_bad` | `set_bad("#D9D9D9")`，图内加 "grey = no observation"，图注写缺测格数 | edge 案例 9/44 格灰底并计入 anomalies |
+
+## 复测口径
+
+- 每条缺陷修完后跑同一组命令：`selftest/run_selftest.py --runs 3`、`baseline_compare.py`、`compliance_check.py`。
+- 只有"命令输出 + 报告文件"同时成立才算闭环，目视"看起来好了"不算。
+- 当前状态：P0 4 条全部清零，P1 6 条全部清零，P2 3 条中两条（D11 时间轴、D12 缺测灰底）已修，D09 已修；唯一未做的是图例位置在数据密集时的自动避让，列为已知体验问题，写进 `LIMITS.md`。

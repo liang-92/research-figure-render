@@ -1,0 +1,927 @@
+{
+  "ok": true,
+  "reference_check": {
+    "passed": 11,
+    "total": 11,
+    "rows": [
+      {
+        "quantity": "Lab",
+        "colour": "#FFFFFF",
+        "reference": [
+          100.0,
+          0.0,
+          0.0
+        ],
+        "computed": [
+          100.0,
+          0.005,
+          -0.01
+        ],
+        "tolerance": 0.05,
+        "ok": true
+      },
+      {
+        "quantity": "Lab",
+        "colour": "#000000",
+        "reference": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "computed": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "tolerance": 0.05,
+        "ok": true
+      },
+      {
+        "quantity": "Lab",
+        "colour": "#FF0000",
+        "reference": [
+          53.241,
+          80.092,
+          67.203
+        ],
+        "computed": [
+          53.233,
+          80.109,
+          67.22
+        ],
+        "tolerance": 0.05,
+        "ok": true
+      },
+      {
+        "quantity": "Lab",
+        "colour": "#00FF00",
+        "reference": [
+          87.735,
+          -86.183,
+          83.179
+        ],
+        "computed": [
+          87.737,
+          -86.185,
+          83.181
+        ],
+        "tolerance": 0.05,
+        "ok": true
+      },
+      {
+        "quantity": "Lab",
+        "colour": "#0000FF",
+        "reference": [
+          32.297,
+          79.188,
+          -107.86
+        ],
+        "computed": [
+          32.303,
+          79.197,
+          -107.864
+        ],
+        "tolerance": 0.05,
+        "ok": true
+      },
+      {
+        "quantity": "relative luminance",
+        "colour": "#FFFFFF",
+        "reference": 1.0,
+        "computed": 1.0,
+        "tolerance": 0.001,
+        "ok": true
+      },
+      {
+        "quantity": "relative luminance",
+        "colour": "#000000",
+        "reference": 0.0,
+        "computed": 0.0,
+        "tolerance": 0.001,
+        "ok": true
+      },
+      {
+        "quantity": "relative luminance",
+        "colour": "#FF0000",
+        "reference": 0.2126,
+        "computed": 0.2126,
+        "tolerance": 0.001,
+        "ok": true
+      },
+      {
+        "quantity": "relative luminance",
+        "colour": "#00FF00",
+        "reference": 0.7152,
+        "computed": 0.7152,
+        "tolerance": 0.001,
+        "ok": true
+      },
+      {
+        "quantity": "relative luminance",
+        "colour": "#0000FF",
+        "reference": 0.0722,
+        "computed": 0.0722,
+        "tolerance": 0.001,
+        "ok": true
+      },
+      {
+        "quantity": "relative luminance",
+        "colour": "#808080",
+        "reference": 0.2159,
+        "computed": 0.2159,
+        "tolerance": 0.001,
+        "ok": true
+      }
+    ]
+  },
+  "ciede2000_test_pairs": {
+    "passed": 34,
+    "total": 34,
+    "tolerance": 5e-05,
+    "tolerance_reason": "published values carry four decimals; half a unit in the last place",
+    "max_abs_error": 4.9499e-05,
+    "failed_pairs": [],
+    "source": "Sharma, Wu & Dalal 2005, Table 1 (ciede2000testdata.txt from the authors' site)",
+    "coverage": {
+      "g_factor_25_pow_7": {
+        "pairs": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          17,
+          18,
+          19,
+          20,
+          25,
+          26,
+          28,
+          29,
+          30
+        ],
+        "why": "at least one colour of the pair has C*ab >= 25, where the (C^7)/(C^7+25^7) factor in G is non-negligible; pairs 25-34 are real surface colours rather than synthetic probes"
+      },
+      "hue_seam_0_360": {
+        "pairs": [
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24
+        ],
+        "why": "a hue within one degree of 0/360, so the atan2 negative-angle correction and the 180 degree mean-hue branch decide the answer"
+      },
+      "hue_branch_opposite": {
+        "pairs": [
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ],
+        "why": "the two hues are more than 175 degrees apart, so dH' must take the +-360 branch; getting that branch wrong shifts dH' by a full circle and usually shows up as a ~2x error"
+      },
+      "blue_region_discontinuity": {
+        "pairs": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "why": "b* <= -70 puts the mean hue inside the 275 degree window where the RT rotation term is largest; this is the region the paper warns about and where implementations disagree"
+      }
+    },
+    "rows": [
+      {
+        "pair": 1,
+        "lab1": [
+          50.0,
+          2.6772,
+          -79.7751
+        ],
+        "lab2": [
+          50.0,
+          0.0,
+          -82.7485
+        ],
+        "published": 2.0425,
+        "computed": 2.04245968,
+        "abs_error": 4.032e-05,
+        "ok": true
+      },
+      {
+        "pair": 2,
+        "lab1": [
+          50.0,
+          3.1571,
+          -77.2803
+        ],
+        "lab2": [
+          50.0,
+          0.0,
+          -82.7485
+        ],
+        "published": 2.8615,
+        "computed": 2.86151017,
+        "abs_error": 1.0175e-05,
+        "ok": true
+      },
+      {
+        "pair": 3,
+        "lab1": [
+          50.0,
+          2.8361,
+          -74.02
+        ],
+        "lab2": [
+          50.0,
+          0.0,
+          -82.7485
+        ],
+        "published": 3.4412,
+        "computed": 3.4411906,
+        "abs_error": 9.401e-06,
+        "ok": true
+      },
+      {
+        "pair": 4,
+        "lab1": [
+          50.0,
+          -1.3802,
+          -84.2814
+        ],
+        "lab2": [
+          50.0,
+          0.0,
+          -82.7485
+        ],
+        "published": 1.0,
+        "computed": 0.99999886,
+        "abs_error": 1.135e-06,
+        "ok": true
+      },
+      {
+        "pair": 5,
+        "lab1": [
+          50.0,
+          -1.1848,
+          -84.8006
+        ],
+        "lab2": [
+          50.0,
+          0.0,
+          -82.7485
+        ],
+        "published": 1.0,
+        "computed": 1.0000047,
+        "abs_error": 4.701e-06,
+        "ok": true
+      },
+      {
+        "pair": 6,
+        "lab1": [
+          50.0,
+          -0.9009,
+          -85.5211
+        ],
+        "lab2": [
+          50.0,
+          0.0,
+          -82.7485
+        ],
+        "published": 1.0,
+        "computed": 1.00001297,
+        "abs_error": 1.2968e-05,
+        "ok": true
+      },
+      {
+        "pair": 7,
+        "lab1": [
+          50.0,
+          0.0,
+          0.0
+        ],
+        "lab2": [
+          50.0,
+          -1.0,
+          2.0
+        ],
+        "published": 2.3669,
+        "computed": 2.36685882,
+        "abs_error": 4.1181e-05,
+        "ok": true
+      },
+      {
+        "pair": 8,
+        "lab1": [
+          50.0,
+          -1.0,
+          2.0
+        ],
+        "lab2": [
+          50.0,
+          0.0,
+          0.0
+        ],
+        "published": 2.3669,
+        "computed": 2.36685882,
+        "abs_error": 4.1181e-05,
+        "ok": true
+      },
+      {
+        "pair": 9,
+        "lab1": [
+          50.0,
+          2.49,
+          -0.001
+        ],
+        "lab2": [
+          50.0,
+          -2.49,
+          0.0009
+        ],
+        "published": 7.1792,
+        "computed": 7.17917201,
+        "abs_error": 2.7989e-05,
+        "ok": true
+      },
+      {
+        "pair": 10,
+        "lab1": [
+          50.0,
+          2.49,
+          -0.001
+        ],
+        "lab2": [
+          50.0,
+          -2.49,
+          0.001
+        ],
+        "published": 7.1792,
+        "computed": 7.17916264,
+        "abs_error": 3.736e-05,
+        "ok": true
+      },
+      {
+        "pair": 11,
+        "lab1": [
+          50.0,
+          2.49,
+          -0.001
+        ],
+        "lab2": [
+          50.0,
+          -2.49,
+          0.0011
+        ],
+        "published": 7.2195,
+        "computed": 7.21947215,
+        "abs_error": 2.7848e-05,
+        "ok": true
+      },
+      {
+        "pair": 12,
+        "lab1": [
+          50.0,
+          2.49,
+          -0.001
+        ],
+        "lab2": [
+          50.0,
+          -2.49,
+          0.0012
+        ],
+        "published": 7.2195,
+        "computed": 7.21947421,
+        "abs_error": 2.5788e-05,
+        "ok": true
+      },
+      {
+        "pair": 13,
+        "lab1": [
+          50.0,
+          -0.001,
+          2.49
+        ],
+        "lab2": [
+          50.0,
+          0.0009,
+          -2.49
+        ],
+        "published": 4.8045,
+        "computed": 4.80452169,
+        "abs_error": 2.1686e-05,
+        "ok": true
+      },
+      {
+        "pair": 14,
+        "lab1": [
+          50.0,
+          -0.001,
+          2.49
+        ],
+        "lab2": [
+          50.0,
+          0.001,
+          -2.49
+        ],
+        "published": 4.8045,
+        "computed": 4.80452451,
+        "abs_error": 2.4508e-05,
+        "ok": true
+      },
+      {
+        "pair": 15,
+        "lab1": [
+          50.0,
+          -0.001,
+          2.49
+        ],
+        "lab2": [
+          50.0,
+          0.0011,
+          -2.49
+        ],
+        "published": 4.7461,
+        "computed": 4.74607111,
+        "abs_error": 2.8886e-05,
+        "ok": true
+      },
+      {
+        "pair": 16,
+        "lab1": [
+          50.0,
+          2.5,
+          0.0
+        ],
+        "lab2": [
+          50.0,
+          0.0,
+          -2.5
+        ],
+        "published": 4.3065,
+        "computed": 4.3064821,
+        "abs_error": 1.7904e-05,
+        "ok": true
+      },
+      {
+        "pair": 17,
+        "lab1": [
+          50.0,
+          2.5,
+          0.0
+        ],
+        "lab2": [
+          73.0,
+          25.0,
+          -18.0
+        ],
+        "published": 27.1492,
+        "computed": 27.1492313,
+        "abs_error": 3.1301e-05,
+        "ok": true
+      },
+      {
+        "pair": 18,
+        "lab1": [
+          50.0,
+          2.5,
+          0.0
+        ],
+        "lab2": [
+          61.0,
+          -5.0,
+          29.0
+        ],
+        "published": 22.8977,
+        "computed": 22.89769247,
+        "abs_error": 7.53e-06,
+        "ok": true
+      },
+      {
+        "pair": 19,
+        "lab1": [
+          50.0,
+          2.5,
+          0.0
+        ],
+        "lab2": [
+          56.0,
+          -27.0,
+          -3.0
+        ],
+        "published": 31.903,
+        "computed": 31.90300465,
+        "abs_error": 4.647e-06,
+        "ok": true
+      },
+      {
+        "pair": 20,
+        "lab1": [
+          50.0,
+          2.5,
+          0.0
+        ],
+        "lab2": [
+          58.0,
+          24.0,
+          15.0
+        ],
+        "published": 19.4535,
+        "computed": 19.45352143,
+        "abs_error": 2.1433e-05,
+        "ok": true
+      },
+      {
+        "pair": 21,
+        "lab1": [
+          50.0,
+          2.5,
+          0.0
+        ],
+        "lab2": [
+          50.0,
+          3.1736,
+          0.5854
+        ],
+        "published": 1.0,
+        "computed": 1.00002634,
+        "abs_error": 2.6343e-05,
+        "ok": true
+      },
+      {
+        "pair": 22,
+        "lab1": [
+          50.0,
+          2.5,
+          0.0
+        ],
+        "lab2": [
+          50.0,
+          3.2972,
+          0.0
+        ],
+        "published": 1.0,
+        "computed": 0.99997287,
+        "abs_error": 2.7127e-05,
+        "ok": true
+      },
+      {
+        "pair": 23,
+        "lab1": [
+          50.0,
+          2.5,
+          0.0
+        ],
+        "lab2": [
+          50.0,
+          1.8634,
+          0.5757
+        ],
+        "published": 1.0,
+        "computed": 1.0000495,
+        "abs_error": 4.9499e-05,
+        "ok": true
+      },
+      {
+        "pair": 24,
+        "lab1": [
+          50.0,
+          2.5,
+          0.0
+        ],
+        "lab2": [
+          50.0,
+          3.2592,
+          0.335
+        ],
+        "published": 1.0,
+        "computed": 1.00003476,
+        "abs_error": 3.4762e-05,
+        "ok": true
+      },
+      {
+        "pair": 25,
+        "lab1": [
+          60.2574,
+          -34.0099,
+          36.2677
+        ],
+        "lab2": [
+          60.4626,
+          -34.1751,
+          39.4387
+        ],
+        "published": 1.2644,
+        "computed": 1.26442001,
+        "abs_error": 2.0014e-05,
+        "ok": true
+      },
+      {
+        "pair": 26,
+        "lab1": [
+          63.0109,
+          -31.0961,
+          -5.8663
+        ],
+        "lab2": [
+          62.8187,
+          -29.7946,
+          -4.0864
+        ],
+        "published": 1.263,
+        "computed": 1.2629593,
+        "abs_error": 4.0702e-05,
+        "ok": true
+      },
+      {
+        "pair": 27,
+        "lab1": [
+          61.2901,
+          3.7196,
+          -5.3901
+        ],
+        "lab2": [
+          61.4292,
+          2.248,
+          -4.962
+        ],
+        "published": 1.8731,
+        "computed": 1.8730705,
+        "abs_error": 2.95e-05,
+        "ok": true
+      },
+      {
+        "pair": 28,
+        "lab1": [
+          35.0831,
+          -44.1164,
+          3.7933
+        ],
+        "lab2": [
+          35.0232,
+          -40.0716,
+          1.5901
+        ],
+        "published": 1.8645,
+        "computed": 1.86449523,
+        "abs_error": 4.766e-06,
+        "ok": true
+      },
+      {
+        "pair": 29,
+        "lab1": [
+          22.7233,
+          20.0904,
+          -46.694
+        ],
+        "lab2": [
+          23.0331,
+          14.973,
+          -42.5619
+        ],
+        "published": 2.0373,
+        "computed": 2.03725827,
+        "abs_error": 4.173e-05,
+        "ok": true
+      },
+      {
+        "pair": 30,
+        "lab1": [
+          36.4612,
+          47.858,
+          18.3852
+        ],
+        "lab2": [
+          36.2715,
+          50.5065,
+          21.2231
+        ],
+        "published": 1.4146,
+        "computed": 1.41457792,
+        "abs_error": 2.2078e-05,
+        "ok": true
+      },
+      {
+        "pair": 31,
+        "lab1": [
+          90.8027,
+          -2.0831,
+          1.441
+        ],
+        "lab2": [
+          91.1528,
+          -1.6435,
+          0.0447
+        ],
+        "published": 1.4441,
+        "computed": 1.44412908,
+        "abs_error": 2.9078e-05,
+        "ok": true
+      },
+      {
+        "pair": 32,
+        "lab1": [
+          90.9257,
+          -0.5406,
+          -0.9208
+        ],
+        "lab2": [
+          88.6381,
+          -0.8985,
+          -0.7239
+        ],
+        "published": 1.5381,
+        "computed": 1.53811701,
+        "abs_error": 1.7005e-05,
+        "ok": true
+      },
+      {
+        "pair": 33,
+        "lab1": [
+          6.7747,
+          -0.2908,
+          -2.4247
+        ],
+        "lab2": [
+          5.8714,
+          -0.0985,
+          -2.2286
+        ],
+        "published": 0.6377,
+        "computed": 0.63772767,
+        "abs_error": 2.7672e-05,
+        "ok": true
+      },
+      {
+        "pair": 34,
+        "lab1": [
+          2.0776,
+          0.0795,
+          -1.135
+        ],
+        "lab2": [
+          0.9033,
+          -0.0636,
+          -0.5514
+        ],
+        "published": 0.9082,
+        "computed": 0.90823284,
+        "abs_error": 3.284e-05,
+        "ok": true
+      }
+    ],
+    "ok": true
+  },
+  "delta_e_boundary": {
+    "threshold": 10.0,
+    "formula": "CIEDE2000",
+    "base": "#6E6E6E",
+    "last_below": {
+      "colour": "#878787",
+      "dE00": 9.82,
+      "dE_cie76_reference": 9.88,
+      "cvd_ok": false
+    },
+    "first_at_or_above": {
+      "colour": "#888888",
+      "dE00": 10.189,
+      "dE_cie76_reference": 10.268,
+      "cvd_ok": true
+    },
+    "quantisation_note": "8-bit hex cannot hit the threshold exactly; the pair straddles it",
+    "float_probe": [
+      {
+        "dL_star": 9.5,
+        "dE00_of_pair": 9.449,
+        "note": "float probe: shows the crossing is continuous at the threshold"
+      },
+      {
+        "dL_star": 10.0,
+        "dE00_of_pair": 9.82,
+        "note": "float probe: shows the crossing is continuous at the threshold"
+      },
+      {
+        "dL_star": 10.5,
+        "dE00_of_pair": 10.553,
+        "note": "float probe: shows the crossing is continuous at the threshold"
+      }
+    ],
+    "ok": true
+  },
+  "luminance_boundary": {
+    "threshold": 0.08,
+    "base": "#3C3C3C",
+    "steps": [
+      {
+        "gap_target": 0.07,
+        "colour": "#606060",
+        "gap_actual": 0.0718,
+        "grayscale_ok": false,
+        "dE00_reference": 12.36816840222894
+      },
+      {
+        "gap_target": 0.08,
+        "colour": "#646464",
+        "gap_actual": 0.0823,
+        "grayscale_ok": true,
+        "dE00_reference": 13.828442069807705
+      },
+      {
+        "gap_target": 0.09,
+        "colour": "#676767",
+        "gap_actual": 0.0904,
+        "grayscale_ok": true,
+        "dE00_reference": 14.936920726112222
+      }
+    ],
+    "ok": true
+  },
+  "formula_sensitivity": {
+    "source_case": "final_case_multiline",
+    "palette": [
+      "#0072B2",
+      "#E69F00",
+      "#009E73",
+      "#D55E00"
+    ],
+    "pair": [
+      "#008289",
+      "#009E92"
+    ],
+    "cvd_kind": "tritanopia",
+    "dE00_judging": 12.067,
+    "dE_cie76_reference_only": 16.477,
+    "ratio_cie76_over_dE00": 1.365,
+    "threshold": 10.0,
+    "verdict": "pass",
+    "ok": true
+  },
+  "threshold_rationale": {
+    "gap": 0.08,
+    "lstar_equivalents": [
+      {
+        "Y_low": 0.05,
+        "Y_high": 0.13,
+        "L_low": 26.73,
+        "L_high": 42.76,
+        "dL_star": 16.03
+      },
+      {
+        "Y_low": 0.1,
+        "Y_high": 0.18,
+        "L_low": 37.84,
+        "L_high": 49.5,
+        "dL_star": 11.65
+      },
+      {
+        "Y_low": 0.2,
+        "Y_high": 0.28,
+        "L_low": 51.84,
+        "L_high": 59.89,
+        "dL_star": 8.05
+      },
+      {
+        "Y_low": 0.3,
+        "Y_high": 0.38,
+        "L_low": 61.65,
+        "L_high": 68.02,
+        "dL_star": 6.37
+      },
+      {
+        "Y_low": 0.4,
+        "Y_high": 0.48,
+        "L_low": 69.47,
+        "L_high": 74.82,
+        "dL_star": 5.36
+      }
+    ],
+    "cvd_threshold_dE00": 10.0,
+    "jnd_note": "dE00 JND is about 2 units (Sharma, Wu & Dalal 2005 test data); the CIE76 JND is about 2.3 (Mahy et al. 1994). The threshold is calibrated on the CIEDE2000 scale only.",
+    "reading": "luminance gate answers 'does the pair survive a grayscale print'; dE00 gate answers 'do the hues stay apart'. They are independent checks, deliberately not converted into one another."
+  },
+  "definitions": {
+    "judging_metric": "CIEDE2000 dE00 (Sharma, Wu & Dalal 2005 test data and formulas)",
+    "reference_metric": "CIE76 dE*ab, printed for reference, never judged",
+    "reference_implementation": "local implementation in scripts/theme.py#delta_e_2000_lab, not colorspacious/colormath: the package ships with matplotlib/numpy/pandas/scipy only, and one colour function does not justify a new dependency. The formula is checked against Sharma/Wu/Dalal 2005 Table 1 (34/34 pairs above, max error inside the last published digit); the 11 Lab-and-luminance rows above check the sRGB -> CIELAB conversion that feeds it.",
+    "lab": "sRGB (IEC 61966-2-1) -> linear -> XYZ, D65 white, 2 degree observer",
+    "luminance": "WCAG 2.1 relative luminance",
+    "gate_thresholds_source": "rules/export_spec.yaml#legibility (project calibration; sources and the JND reading are in the comment block)"
+  }
+}

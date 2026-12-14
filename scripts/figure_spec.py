@@ -1,0 +1,952 @@
+"""Build figure_spec.json from a raw table.
+
+The spec is the contract between "what the data is" and "what gets drawn".
+Every decision below is rule-driven (rules/*.yaml); the renderer is not allowed
+to re-decide anything, which is what makes the figure reproducible and
+auditable element by element.
+
+    python scripts/figure_spec.py --data data.csv --case-id demo \
+        --out work/figure_spec.json --profile single_column
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from scipy import stats
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from theme import load_rules, series_style, write_json  # noqa: E402
+
+ENCODINGS = ("utf-8-sig", "utf-8", "gb18030", "latin-1")
+
+
+# --------------------------------------------------------------------------- #
+# 1. Reading
+# --------------------------------------------------------------------------- #
+
+
+def read_table(path: Path) -> tuple[pd.DataFrame, dict]:
+    path = Path(path)
+    if not path.exists():
+        raise FileNotFoundError(f"data file not found: {path}")
+    log = {"path": str(path), "encoding": None, "engine": None, "bytes": path.stat().st_size}
+    if path.suffix.lower() in (".xlsx", ".xls"):
+        df = pd.read_excel(path)
+        log.update(encoding="binary", engine="openpyxl")
+        return df, log
+    last = None
+    for enc in ENCODINGS:
+        try:
+            df = pd.read_csv(path, sep=None, engine="python", encoding=enc)
+            log.update(encoding=enc, engine="csv-sniff")
+            return df, log
+        except Exception as exc:  # noqa: BLE001 - try the next encoding
+            last = exc
+    raise ValueError(f"could not parse {path.name}: {last}")
+
+
+# --------------------------------------------------------------------------- #
+# 2. Headers, units, types
+# --------------------------------------------------------------------------- #
+
+
+def _natural_key(text: str):
+    parts = re.split(r"(\d+)", str(text))
+    return [int(p) if p.isdigit() else p.lower() for p in parts]
+
+
+def natural_sort(values) -> list:
+    return sorted({str(v) for v in values}, key=_natural_key)
+
+
+def normalise_headers(df: pd.DataFrame, conv: dict) -> tuple[pd.DataFrame, list[dict]]:
+    cfg = conv["normalisation"]
+    unit_re = re.compile(conv["unit_pattern"])
+    meta, seen, renames = [], {}, {}
+    for raw in df.columns:
+        raw = str(raw)
+        if cfg["strip_bom"]:
+            raw = raw.replace("\ufeff", "")
+        key = raw.strip()
+        unit = ""
+        if cfg["strip_unit_from_header"]:
+            hit = unit_re.search(key)
+            if hit:
+                unit = hit.group(1).strip()
+                key = key[: hit.start()].strip()
+        if cfg["casefold"]:
+            key = key.casefold()
+        key = re.sub(r"\s+", " ", key).strip() or "unnamed"
+        if key in seen:
+            seen[key] += 1
+            key = f"{key}_{seen[key]}"
+        else:
+            seen[key] = 1
+        renames[raw] = key
+        meta.append({"raw_label": raw, "key": key, "unit": unit, "type": "unknown"})
+    return df.rename(columns=renames), meta
+
+
+def _parse_numeric(series: pd.Series) -> pd.Series:
+    if pd.api.types.is_numeric_dtype(series):
+        return series.astype(float)
+    cleaned = series.astype(str).str.replace(r"[,\s]", "", regex=True)
+    return pd.to_numeric(cleaned, errors="coerce")
+
+
+def infer_types(df: pd.DataFrame, meta: list[dict], conv: dict) -> tuple[pd.DataFrame, list[dict]]:
+    ti = conv["type_inference"]
+    nulls = {str(v).casefold() for v in conv["normalisation"]["unify_nulls"]}
+    out = df.copy()
+    for col in meta:
+        s = out[col["key"]]
+        as_str = s.astype(str).str.strip()
+        s = s.where(~as_str.str.casefold().isin(nulls), other=np.nan)
+        out[col["key"]] = s
+        nonnull = s.notna().sum()
+        col["n_missing"] = int(s.isna().sum())
+        col["n_unique"] = int(s.nunique(dropna=True))
+        if nonnull == 0:
+            col["type"] = "empty"
+            continue
+        numeric = _parse_numeric(s)
+        num_ratio = float(numeric.notna().sum()) / float(nonnull)
+        if num_ratio >= ti["numeric_parse_ratio"]:
+            out[col["key"]] = numeric
+            col["type"] = "numeric"
+            col["n_unique"] = int(numeric.nunique(dropna=True))
+            continue
+        if pd.api.types.is_datetime64_any_dtype(s):
+            col["type"] = "time"
+            continue
+        parsed = pd.to_datetime(s, errors="coerce", format="mixed")
+        dt_ratio = float(parsed.notna().sum()) / float(nonnull)
+        if dt_ratio >= ti["datetime_parse_ratio"] and col["n_unique"] > 2:
+            out[col["key"]] = parsed
+            col["type"] = "time"
+            continue
+        ratio = col["n_unique"] / max(int(nonnull), 1)
+        col["type"] = "id" if ratio > ti["nominal_max_unique_ratio"] and col["n_unique"] > 12 else "nominal"
+    return out, meta
+
+
+# --------------------------------------------------------------------------- #
+# 3. Roles and structure descriptors
+# --------------------------------------------------------------------------- #
+
+
+def _alias_hit(alias: str, key: str) -> int:
+    """How strongly an alias names this column. Whole tokens only for Latin aliases.
+
+    "id" is a substring of "width", so plain `in` matching makes every column whose
+    name ends in *width* look like a primary key. Latin aliases must therefore match
+    a whole token; CJK aliases stay substring-matched because those headers rarely
+    carry separators. Returns 0 when the alias does not name the column at all, else
+    the length of the matched alias (longer alias = more specific = better hit).
+    """
+    alias_c = alias.casefold()
+    key_l = key.casefold()
+    if alias_c.isascii() and "_" not in alias_c:
+        tokens = [t for t in re.split(r"[^0-9a-z]+", key_l) if t]
+        return len(alias_c) if alias_c in tokens else 0
+    return len(alias_c) if alias_c in key_l else 0
+
+
+def _role_of(col: dict, conv: dict) -> str | None:
+    """First role whose alias names the column as a whole token, in fixed priority.
+
+    Priority (time, id_key, nominal, measure) is unchanged from the earlier version;
+    only the matching is, so a rename cannot silently promote a measurement to a key.
+    """
+    syn = conv["role_synonyms"]
+    for role in ("time", "id_key", "nominal", "measure"):
+        if any(_alias_hit(token, col["key"]) for token in syn[role]):
+            return role
+    return None
+
+
+def assign_roles(df: pd.DataFrame, meta: list[dict], conv: dict,
+                 forced: dict | None = None) -> dict:
+    """Roles come from the data, unless the case states which columns it means.
+
+    A case that asks "compare petal length across the three species" has already
+    answered the question the role guess would otherwise make. When the case names
+    a value field and a grouping field, honour them and let the selection rules run
+    on that structure; guessing over them is how a figure ends up answering a
+    different question than the one asked.
+    """
+    forced = forced or {}
+    by_type = {t: [c for c in meta if c["type"] == t] for t in ("time", "numeric", "nominal", "id", "empty")}
+    time_cols = by_type["time"]
+    numeric = [c for c in by_type["numeric"] if _role_of(c, conv) != "id_key"]
+    nominal = [
+        c
+        for c in by_type["nominal"]
+        if conv["role_synonyms"]["id_key"].count(c["key"]) == 0 and 2 <= c["n_unique"] <= 40
+    ]
+    # choose y: synonym priority, then widest relative spread
+    def spread(c):
+        s = df[c["key"]].dropna()
+        if s.empty or s.mean() == 0:
+            return 0.0
+        return float(s.std(ddof=1) / abs(s.mean())) if len(s) > 1 else 0.0
+
+    priority = conv["measure_priority"]
+    scored = sorted(
+        numeric,
+        key=lambda c: (
+            -max((_alias_hit(p, c["key"]) for p in priority), default=0),
+            -spread(c),
+            c["key"],
+        ),
+    )
+    y = scored[0] if scored else None
+    extra_numeric = [c for c in scored[1:] if df[c["key"]].nunique() > 2]
+
+    x_time = time_cols[0] if time_cols else None
+    nominal_sorted = sorted(
+        nominal,
+        key=lambda c: (
+            0 if 2 <= c["n_unique"] <= 8 else 1,
+            -_balance(df, c["key"]),
+            c["key"],
+        ),
+    )
+    x_nom = nominal_sorted[0] if nominal_sorted else None
+    group = nominal_sorted[1] if len(nominal_sorted) > 1 else None
+    if group is not None and group["n_unique"] > 6:
+        facet_candidate, group = group, None
+    else:
+        facet_candidate = None
+    return {
+        "y": y,
+        "time": x_time,
+        "x_nominal": x_nom,
+        "group": group,
+        "facet": facet_candidate,
+        "extra_numeric": extra_numeric,
+        "dropped": [c["key"] for c in by_type["empty"]],
+        "forced": {k: v for k, v in forced.items() if v},
+    }
+
+
+def _balance(df: pd.DataFrame, col: str) -> float:
+    counts = df[col].dropna().value_counts()
+    if counts.empty:
+        return 0.0
+    return float(counts.min() / counts.max())
+
+
+FIELD_ALIASES = {
+    # The case may name the column the way a reader would, not the way the loader
+    # keyed it: "species" / "Species" / "鸢尾种" should all find the same column.
+    "species": "species",
+    "class": "class",
+    "cultivar": "class",
+}
+
+
+def _strip_unit(text: str) -> str:
+    return re.sub(r"\s*[（(][^)）]*[)）]\s*$", "", str(text)).strip().lower()
+
+
+def _match_field(meta: list[dict], name: str) -> dict | None:
+    if not name:
+        return None
+    wanted = _strip_unit(name)
+    # Accept the name the case used or any name the alias table knows it by.
+    names = {wanted} | {alias for alias, target in FIELD_ALIASES.items() if target == wanted}
+    for c in meta:
+        keys = {_strip_unit(c["key"]), _strip_unit(c.get("raw_label", "")), _strip_unit(c.get("label", ""))}
+        if keys & names:
+            return c
+    for c in meta:
+        label = _strip_unit(c.get("raw_label", ""))
+        if label and any(label.startswith(n) for n in names):
+            return c
+    return None
+
+
+def _apply_field_intent(roles: dict, meta: list[dict], value_field: str | None,
+                        group_field: str | None) -> dict:
+    """Narrow the roles to the columns the case actually asks about.
+
+    Forcing the value and grouping fields also drops the unrelated numeric columns
+    from the pool: if the question is "compare petal length across species", the
+    other three measurements are not candidates for the encoding, and leaving them
+    in is what lets a scatter of two unrelated columns win over the comparison.
+    """
+    forced = {}
+    value = _match_field(meta, value_field)
+    group = _match_field(meta, group_field)
+    if value is not None and value["type"] == "numeric":
+        roles["y"] = value
+        forced["value_field"] = value["key"]
+    if group is not None:
+        forced["group_field"] = group["key"]
+        # A coded category (Cultivar 1/2/3) is stored as an integer but is not a
+        # measurement: treat it as the category axis, not as a second y variable.
+        coded = (group["type"] == "numeric" and group.get("n_unique", 0) <= 12
+                 and float(group.get("n_unique", 0) or 0) == (group.get("n_unique") or 0))
+        if group["type"] == "time":
+            roles["time"] = group
+            roles["x_nominal"] = None
+            roles["group"] = None
+            roles["extra_numeric"] = []
+        elif group["type"] == "nominal":
+            roles["x_nominal"] = group
+            roles["group"] = None
+            roles["time"] = None
+            roles["extra_numeric"] = []
+        elif coded:
+            forced["group_coded_as_category"] = True
+            roles["x_nominal"] = group
+            roles["group"] = None
+            roles["time"] = None
+            roles["extra_numeric"] = []
+        else:
+            roles["time"] = None
+            roles["x_nominal"] = None
+            roles["group"] = None
+            roles["extra_numeric"] = [group]
+    return forced
+
+
+def build_descriptors(df: pd.DataFrame, roles: dict, conv: dict, ana: dict, flags: dict) -> dict:
+    y = roles["y"]["key"] if roles["y"] else None
+    x_nom = roles["x_nominal"]["key"] if roles["x_nominal"] else None
+    group = roles["group"]["key"] if roles["group"] else None
+    work = df.dropna(subset=[y]) if y else df
+    desc = {
+        "n_rows": int(len(work)),
+        "has_time": roles["time"] is not None,
+        "n_numeric": len(roles["extra_numeric"]) + (1 if y else 0),
+        "n_nominal": int(bool(x_nom)) + int(bool(group)),
+        "cardinality": int(work[x_nom].nunique()) if x_nom else 0,
+        "n_levels": int(work[group].nunique()) if group else 1,
+        "part_of_whole": bool(flags.get("part_of_whole", False)),
+        "rows_per_level_min": int(work.groupby(x_nom).size().min()) if x_nom and len(work) else 0,
+    }
+    desc["cell_count"] = desc["cardinality"] * desc["n_levels"]
+    desc["n_time_levels"] = int(work[roles["time"]["key"]].nunique()) if roles["time"] is not None else 0
+    desc["has_replicates"] = False
+    if x_nom:
+        keys = [x_nom] + ([group] if group else [])
+        counts = work.groupby(keys).size()
+        desc["has_replicates"] = bool(counts.max() >= ana["replicates"]["min_per_cell"])
+    if y:
+        s = work[y].dropna()
+        positive = s[s > 0]
+        desc["y_span_ratio"] = float(positive.max() / positive.min()) if len(positive) > 1 else 1.0
+        desc["y_min"] = float(s.min()) if len(s) else 0.0
+        desc["y_max"] = float(s.max()) if len(s) else 0.0
+    else:
+        desc["y_span_ratio"] = 1.0
+    return desc
+
+
+def _cond_ok(spec_value, actual) -> bool:
+    if isinstance(spec_value, bool):
+        return bool(actual) is spec_value
+    if isinstance(spec_value, str) and re.match(r"^(>=|<=|==|>|<)\s*-?\d+(\.\d+)?$", spec_value):
+        op, num = re.match(r"^(>=|<=|==|>|<)\s*(-?\d+(?:\.\d+)?)$", spec_value).groups()
+        actual_f, num_f = float(actual), float(num)
+        return {
+            ">=": actual_f >= num_f,
+            "<=": actual_f <= num_f,
+            "==": abs(actual_f - num_f) < 1e-9,
+            ">": actual_f > num_f,
+            "<": actual_f < num_f,
+        }[op]
+    return actual == spec_value
+
+
+def select_chart(desc: dict, rules: dict) -> dict:
+    decisions = []
+    for rule in rules["chart_selection"]["rules"]:
+        ok = True
+        for key, expected in rule["when"].items():
+            actual = desc.get(key)
+            hit = _cond_ok(expected, actual)
+            decisions.append({"rule": rule["id"], "clause": key, "expected": expected, "actual": actual, "pass": hit})
+            if not hit:
+                ok = False
+                break
+        if ok:
+            return {"chart": rule["chart"], "rule": rule["id"], "reason": rule["reason"], "trace": decisions}
+    return {"chart": "histogram", "rule": "fallback", "reason": "no rule matched", "trace": decisions}
+
+
+# --------------------------------------------------------------------------- #
+# 4. Statistics that the figure shows
+# --------------------------------------------------------------------------- #
+
+
+def _dispersion(values: np.ndarray, ana: dict) -> tuple[float, float, float, str]:
+    """Centre plus the two bounds that the whisker will span."""
+    normal = True
+    if len(values) >= ana["normality"]["min_n"]:
+        try:
+            normal = stats.shapiro(values).pvalue >= ana["normality"]["alpha"]
+        except Exception:  # noqa: BLE001 - degenerate input falls back to non-parametric
+            normal = False
+    else:
+        normal = False
+    if normal:
+        centre = float(np.mean(values))
+        sem = float(np.std(values, ddof=1) / np.sqrt(len(values))) if len(values) > 1 else 0.0
+        return centre, centre - sem, centre + sem, "sem"
+    centre = float(np.median(values))
+    q1, q3 = (float(v) for v in np.percentile(values, [25, 75]))
+    return centre, q1, q3, "iqr"
+
+
+def group_summary(df: pd.DataFrame, y: str, keys: list[str], ana: dict) -> list[dict]:
+    out = []
+    for name, block in df.groupby(keys, sort=False):
+        name = name if isinstance(name, tuple) else (name,)
+        values = block[y].dropna().to_numpy(dtype=float)
+        if values.size == 0:
+            continue
+        centre, lo, hi, kind = _dispersion(values, ana)
+        out.append(
+            {
+                "levels": [str(v) for v in name],
+                "n": int(values.size),
+                "centre": round(centre, 6),
+                "lower": round(min(lo, centre), 6),
+                "upper": round(max(hi, centre), 6),
+                "dispersion": kind,
+            }
+        )
+    out.sort(key=lambda r: [_natural_key(v) for v in r["levels"]])
+    return out
+
+
+def _pval(p: float) -> float:
+    """Keep six significant digits: rounding a tiny p to 0.0 hides how strong it is."""
+    if p is None:
+        return None
+    text = f"{float(p):.6g}"
+    return float(text)
+
+
+def _bh(pvals: list[float]) -> list[float]:
+    m = len(pvals)
+    if m == 0:
+        return []
+    order = sorted(range(m), key=lambda i: pvals[i])
+    adjusted = [0.0] * m
+    running = 1.0
+    for rank, idx in enumerate(reversed(order), start=1):
+        rank_pos = m - rank + 1
+        running = min(running, pvals[idx] * m / rank_pos)
+        adjusted[idx] = min(1.0, running)
+    return adjusted
+
+
+def significance(df: pd.DataFrame, y: str, level_col: str, ana: dict, group_col: str | None = None) -> dict:
+    cfg = ana["significance"]
+    levels = natural_sort(df[level_col].dropna())
+    if not cfg["enabled"] or len(levels) < 2 or len(levels) > cfg["max_comparisons"]:
+        return {"enabled": False, "reason": "disabled or level count outside range", "pairs": []}
+    control = levels[0] if cfg["control"] == "first_level" else cfg["control"].split(":", 1)[1]
+    if control not in levels:
+        control = levels[0]
+    pairs, pvals = [], []
+    for lvl in levels:
+        if lvl == control:
+            continue
+        a = df.loc[df[level_col].astype(str) == lvl, y].dropna().to_numpy(dtype=float)
+        b = df.loc[df[level_col].astype(str) == control, y].dropna().to_numpy(dtype=float)
+        if a.size < cfg["min_group_n"] or b.size < cfg["min_group_n"]:
+            pairs.append({"a": lvl, "b": control, "n_a": int(a.size), "n_b": int(b.size),
+                          "method": "skipped", "p": None, "p_adj": None, "untested": True,
+                          "note": "n below minimum"})
+            pvals.append(1.0)
+            continue
+        normal = all(
+            stats.shapiro(v).pvalue >= ana["normality"]["alpha"] if len(v) >= ana["normality"]["min_n"] else False
+            for v in (a, b)
+        )
+        if normal:
+            res = stats.ttest_ind(a, b, equal_var=False)
+            method = cfg["test_normal"]
+        else:
+            res = stats.mannwhitneyu(a, b, alternative="two-sided")
+            method = cfg["test_nonnormal"]
+        p = float(res.pvalue)
+        pairs.append({"a": lvl, "b": control, "n_a": int(a.size), "n_b": int(b.size),
+                      "method": method, "p": _pval(p), "p_adj": None})
+        pvals.append(p)
+    adj = _bh(pvals)
+    for pair, q in zip(pairs, adj):
+        pair["p_adj"] = _pval(float(q))
+    letters = {control: "a"}
+    nxt = ord("b")
+    for pair in pairs:
+        if pair.get("untested"):
+            continue
+        if pair["p_adj"] is None:
+            continue
+        if pair["p_adj"] < cfg["alpha"]:
+            letters[pair["a"]] = chr(nxt)
+            nxt += 1
+        else:
+            letters[pair["a"]] = "a"
+    return {
+        "enabled": True,
+        "control": control,
+        "correction": cfg["correction"],
+        "alpha": cfg["alpha"],
+        "pairs": pairs,
+        "letters": dict(sorted(letters.items())),
+        "legend_text": "shared letter = not significantly different from control (BH-adjusted); "
+        "no letter = not tested (n below minimum)",
+    }
+
+
+# --------------------------------------------------------------------------- #
+# 5. Spec assembly
+# --------------------------------------------------------------------------- #
+
+
+def fd_edges(values: np.ndarray) -> list[float]:
+    """Freedman-Diaconis bin edges, clamped to 5..40 bins.
+
+    Written once and reused by the renderer and by qc.py so the bin count on the
+    figure can be re-derived from the raw data during audit.
+    """
+    values = np.asarray(values, dtype=float)
+    n = values.size
+    if n < 2:
+        return [float(values.min()) - 0.5, float(values.max()) + 0.5]
+    q1, q3 = np.percentile(values, [25, 75])
+    iqr = float(q3 - q1)
+    span = float(values.max() - values.min())
+    if iqr <= 0 or span <= 0:
+        bins = min(max(int(np.sqrt(n)), 5), 40)
+    else:
+        width = 2 * iqr / n ** (1 / 3)
+        bins = int(np.ceil(span / width)) if width > 0 else 10
+        bins = min(max(bins, 5), 40)
+    return [round(float(e), 6) for e in np.linspace(values.min(), values.max(), bins + 1)]
+
+
+def _axes_spec(desc: dict, chart: str, y_meta: dict, ana: dict, x_meta: dict | None, log_y: bool | None) -> dict:
+    span = desc.get("y_span_ratio", 1.0)
+    auto_log = (
+        log_y is None
+        and span >= ana["axis"]["auto_log_span_ratio"]
+        and desc.get("y_min", 0) > 0
+        and ana["axis"]["auto_log_min_positive"]
+    )
+    use_log = bool(log_y) if log_y is not None else bool(auto_log)
+    zero_base = chart in ana["axis"]["zero_baseline_charts"] and not use_log
+    pad = ana["axis"]["y_pad_frac"]
+    ymin, ymax = desc.get("y_min", 0.0), desc.get("y_max", 1.0)
+    if zero_base:
+        # Bars are measured from zero, but a zero baseline must never clip negative
+        # values: the axis has to contain the data or the bars below zero disappear.
+        lower = 0.0 if ymin >= 0 else round(ymin * (1 + pad), 6)
+        limits = [lower, round(ymax * (1 + ana["axis"]["y_top_headroom_frac"]), 6)]
+    elif use_log:
+        limits = [round(max(ymin * (1 - pad), ymin / 2 if ymin > 0 else ymin), 6), round(ymax * (1 + pad), 6)]
+    else:
+        span_v = ymax - ymin
+        limits = [round(ymin - span_v * pad, 6), round(ymax + span_v * pad, 6)]
+    return {
+        "x": {
+            "field": (x_meta or {}).get("key"),
+            "label": _label(x_meta) if x_meta else "",
+            "scale": "datetime" if desc.get("has_time") else "categorical",
+            "limits": None,
+            "tick_rotation_deg": 0,
+        },
+        "y": {
+            "field": y_meta["key"],
+            "label": _label(y_meta),
+            "scale": "log" if use_log else "linear",
+            "limits": limits,
+            "zero_baseline": zero_base,
+            "log_reason": (
+                "auto: data span ratio %.1f >= %.1f" % (span, ana["axis"]["auto_log_span_ratio"])
+                if auto_log
+                else ("declared" if use_log else None)
+            ),
+        },
+    }
+
+
+def _label(meta: dict | None) -> str:
+    if not meta:
+        return ""
+    label = meta["raw_label"].strip()
+    if meta.get("unit") and meta["unit"] not in label:
+        label = f"{label} ({meta['unit']})"
+    return label
+
+
+def build_spec(
+    df: pd.DataFrame,
+    meta: list[dict],
+    roles: dict,
+    desc: dict,
+    chart: dict,
+    rules: dict,
+    case_id: str,
+    profile: str,
+    flags: dict,
+) -> dict:
+    conv, ana = rules["field_conventions"], rules["analysis"]
+    y_meta = roles["y"]
+    chart_type = chart["chart"]
+    time_meta, nom_meta, grp_meta = roles["time"], roles["x_nominal"], roles["group"]
+    extras = roles["extra_numeric"]
+    threshold = conv["facets"]["threshold_levels"]
+
+    # Field roles are resolved per chart family. A time axis always takes the
+    # time column, and a high-cardinality factor becomes a facet instead of a
+    # colour ramp, because nine hues are not separable in print.
+    x_meta, color_meta, facet_meta = None, None, roles["facet"]
+    numeric_x = False
+    if chart_type in ("line", "multiline"):
+        x_meta = time_meta
+        # A single nominal factor is the series split for a multi-line chart; with
+        # two factors the second one splits and the first facets.
+        color_meta = (grp_meta or nom_meta) if chart_type == "multiline" else None
+        if chart_type == "multiline" and grp_meta is None:
+            facet_meta = None
+        if nom_meta is not None and nom_meta["n_unique"] > threshold and grp_meta is not None:
+            facet_meta = nom_meta
+            color_meta = None
+    elif chart_type in ("bar", "bar_error", "hbar", "violin"):
+        x_meta = nom_meta
+    elif chart_type in ("grouped_bar", "heatmap"):
+        x_meta = nom_meta
+        color_meta = grp_meta
+    elif chart_type == "heatmap_time":
+        x_meta = time_meta
+        color_meta = None
+        facet_meta = None
+    elif chart_type in ("scatter", "scatter_colour"):
+        x_meta = extras[0] if extras else (time_meta or nom_meta)
+        numeric_x = True
+        if chart_type == "scatter_colour" and len(extras) > 1:
+            color_meta = extras[1]
+    elif chart_type == "histogram":
+        x_meta = None
+
+    exp = dict(rules["export_spec"]["profiles"][profile])
+    exp.update({"formats": rules["export_spec"]["formats"]["vector"] + rules["export_spec"]["formats"]["raster"]})
+
+    encoding = {
+        "x": {"field": x_meta["key"] if x_meta else None, "type": (x_meta or {}).get("type")},
+        "y": {"field": y_meta["key"], "type": "numeric", "unit": y_meta.get("unit", "")},
+    }
+    if chart_type == "heatmap_time" and nom_meta is not None:
+        encoding["row"] = {"field": nom_meta["key"], "type": "nominal", "label": _label(nom_meta)}
+    if color_meta is not None and color_meta.get("type") == "nominal":
+        levels = natural_sort(df[color_meta["key"]])
+        palette = [series_style(i, rules) for i in range(len(levels))]
+        encoding["color"] = {
+            "field": color_meta["key"],
+            "type": "nominal",
+            "levels": levels,
+            "mapping": {
+                lvl: {"colour": palette[i]["colour"], "marker": palette[i]["marker"]}
+                for i, lvl in enumerate(levels)
+            },
+        }
+    elif color_meta is not None:
+        s = df[color_meta["key"]].dropna()
+        encoding["color"] = {
+            "field": color_meta["key"],
+            "type": "continuous",
+            "range": [round(float(s.min()), 6), round(float(s.max()), 6)],
+            "cmap": rules["palette"]["sequential"],
+        }
+
+    panel = {"mode": "single", "by": None, "grid": None}
+    if facet_meta is not None and chart_type in ("line", "multiline"):
+        levels = natural_sort(df[facet_meta["key"]])
+        cols = min(conv["facets"]["max_cols"], max(1, len(levels)))
+        panel = {
+            "mode": "facet_wrap",
+            "by": facet_meta["key"],
+            "levels": levels,
+            "grid": [int(np.ceil(len(levels) / cols)), cols],
+            "share_y": conv["facets"]["share_y"],
+        }
+
+    annotations = {"error_bar": None, "significance": None, "n_labels": {}, "panel_labels": panel["mode"] != "single"}
+    summary = []
+    summary_charts = ("bar", "bar_error", "grouped_bar", "line", "multiline", "violin", "heatmap")
+    if y_meta is not None and chart_type in summary_charts:
+        keys = []
+        if panel["mode"] != "single" and panel.get("by"):
+            keys.append(panel["by"])
+        if x_meta is not None:
+            keys.append(x_meta["key"])
+        if color_meta is not None and color_meta.get("type") == "nominal" and chart_type in (
+            "grouped_bar", "multiline", "heatmap"
+        ):
+            keys.append(color_meta["key"])
+        summary = group_summary(df, y_meta["key"], keys, ana) if keys else []
+        kinds = sorted({r["dispersion"] for r in summary})
+        if chart_type in ("bar_error", "line", "multiline", "violin"):
+            annotations["error_bar"] = {
+                "kind": kinds[0] if kinds else "sem",
+                "definition": ana["dispersion"]["definition_text"].get(kinds[0] if kinds else "sem", ""),
+                "values": [
+                    {"levels": r["levels"], "lower": r["lower"], "upper": r["upper"], "n": r["n"]}
+                    for r in summary
+                ],
+            }
+        annotations["n_labels"] = {"/".join(r["levels"]): r["n"] for r in summary}
+
+    if y_meta is not None and chart_type in ("bar", "bar_error", "grouped_bar"):
+        sig = significance(df, y_meta["key"], x_meta["key"], ana)
+        annotations["significance"] = sig
+
+    if y_meta is not None and chart_type == "histogram":
+        values = df[y_meta["key"]].dropna().to_numpy(dtype=float)
+        edges = fd_edges(values)
+        annotations["bins"] = {
+            "rule": "freedman-diaconis, clamped to 5..40 bins",
+            "edges": [round(float(e), 6) for e in edges],
+            "count": int(len(edges) - 1),
+        }
+
+    axes = _axes_spec(desc, chart_type, y_meta, ana, x_meta, flags.get("log_y"))
+    if numeric_x and x_meta is not None:
+        xv = df[x_meta["key"]].dropna().to_numpy(dtype=float)
+        if xv.size:
+            pad = ana["axis"]["y_pad_frac"]
+            span_x = float(xv.max() - xv.min()) or 1.0
+            axes["x"]["limits"] = [round(float(xv.min()) - span_x * pad, 6),
+                                   round(float(xv.max()) + span_x * pad, 6)]
+            axes["x"]["label"] = _label(x_meta)
+
+    if chart_type in ("heatmap", "heatmap_time"):
+        cell_values = df[y_meta["key"]].dropna().to_numpy(dtype=float)
+        row_meta = nom_meta if chart_type == "heatmap_time" else color_meta
+        axes["y"] = {
+            "field": (row_meta or {}).get("key"),
+            "label": _label(row_meta),
+            "scale": "categorical",
+            "limits": None,
+            "zero_baseline": False,
+        }
+        if chart_type == "heatmap_time":
+            axes["x"] = {
+                "field": x_meta["key"],
+                "label": _label(x_meta),
+                "scale": "datetime",
+                "limits": None,
+                "tick_rotation_deg": 0,
+            }
+        axes["color"] = {
+            "label": _label(y_meta),
+            "limits": [round(float(cell_values.min()), 6), round(float(cell_values.max()), 6)],
+            "cmap": rules["palette"]["sequential"],
+            "outline_pt": rules["palette"]["colorbar"]["outline_pt"],
+        }
+
+    if y_meta is not None and chart_type in ("heatmap", "heatmap_time"):
+        row_f, col_f = axes["y"]["field"], axes["x"]["field"]
+        filled = int(df.dropna(subset=[y_meta["key"]]).groupby([row_f, col_f]).ngroups)
+        full = int(df[row_f].nunique() * df[col_f].nunique())
+        annotations["missing_cells"] = {"missing": int(max(full - filled, 0)), "total": full,
+                                       "render": "grey fill, never blank white"}
+
+    if chart_type == "histogram":
+        # A histogram puts the measured quantity on x and the bin count on y, so the
+        # unit travels with x. Labelling the count axis "Count" is enough; it never
+        # carries a unit.
+        axes["x"]["field"] = y_meta["key"]
+        axes["x"]["label"] = _label(y_meta)
+        axes["x"]["scale"] = "linear"
+        axes["x"]["limits"] = list(axes["y"]["limits"])
+        axes["y"]["field"] = None
+        axes["y"]["label"] = "Count"
+        axes["y"]["scale"] = "linear"
+        axes["y"]["zero_baseline"] = True
+        bins = annotations.get("bins") or {}
+        heights = np.histogram(df[y_meta["key"]].dropna().to_numpy(dtype=float),
+                               bins=np.asarray(bins.get("edges", []), dtype=float))[0] if bins.get("edges") else None
+        top = float(heights.max()) if heights is not None and heights.size else 1.0
+        axes["y"]["limits"] = [0.0, round(top * (1 + ana["axis"]["y_top_headroom_frac"]), 6)]
+
+    if chart_type == "violin":
+        if x_meta is None:
+            # One distribution: the single violin is the whole sample, so the tick is
+            # the variable itself and n is that sample size.
+            axes["x"]["label"] = "sample"
+            annotations["n_labels"] = {"all": int(df[y_meta["key"]].notna().sum())}
+            annotations["single_distribution"] = True
+
+    legend = {"show": bool(color_meta) and chart_type in ("multiline", "line", "scatter_colour", "grouped_bar"),
+              "title": _label(color_meta) if color_meta else None,
+              "entries": encoding.get("color", {}).get("levels", []) if legend_show(chart_type, color_meta) else []}
+
+    spec = {
+        "spec_version": "1.0",
+        "case_id": case_id,
+        "source": {
+            "path": desc.get("source_path"),
+            "sha256": desc.get("source_sha256"),
+            "rows_read": int(desc.get("rows_read", len(df))),
+            "rows_used": int(desc["n_rows"]),
+            "columns": [m["key"] for m in meta],
+        },
+        "structure": {
+            "chart_family": _family(chart_type),
+            "descriptors": {k: v for k, v in desc.items() if k not in ("source_path", "source_sha256", "rows_read")},
+            "roles": {
+                "x": x_meta["key"] if x_meta else None,
+                "y": y_meta["key"] if y_meta else None,
+                "color": color_meta["key"] if color_meta else None,
+                "facet": facet_meta["key"] if facet_meta else None,
+                "dropped_empty": roles["dropped"],
+                "forced": roles.get("forced", {}),
+            },
+        },
+        "chart": {"type": chart_type, "rule": chart["rule"], "reason": chart["reason"], "trace": chart["trace"]},
+        "encoding": encoding,
+        "axes": axes,
+        "panel": panel,
+        "legend": legend,
+        "annotations": annotations,
+        "summary": summary,
+        "export": exp,
+        "labels": {
+            "x": axes["x"]["label"],
+            "y": axes["y"]["label"],
+            "color": _label(color_meta) if color_meta else None,
+            "caption": _caption(chart_type, y_meta, x_meta, color_meta, annotations, desc),
+        },
+        "provenance": {
+            "rules": sorted(rules.keys()),
+            "float_format": ana["determinism"]["float_format"],
+            "seed": ana["determinism"]["seed"],
+            "generated_by": "figure_spec.py",
+        },
+    }
+    return spec
+
+
+def legend_show(chart_type: str, color_meta) -> bool:
+    return bool(color_meta) and chart_type in ("multiline", "line", "scatter_colour", "grouped_bar")
+
+
+def _family(chart_type: str) -> str:
+    return {
+        "bar": "categorical",
+        "bar_error": "categorical",
+        "hbar": "categorical",
+        "grouped_bar": "categorical_two_way",
+        "heatmap": "categorical_two_way",
+        "line": "temporal",
+        "multiline": "temporal",
+        "scatter": "relational",
+        "scatter_colour": "relational",
+        "violin": "distribution",
+        "histogram": "distribution",
+    }.get(chart_type, "other")
+
+
+def _caption(chart_type, y_meta, x_meta, color_meta, annotations, desc) -> str:
+    y_label = y_meta["raw_label"] if y_meta else "value"
+    if chart_type in ("heatmap", "heatmap_time"):
+        text = f"{y_label} across levels and time points; cell colour is the mean of n observations."
+        miss = annotations.get("missing_cells")
+        if miss and miss["missing"]:
+            text += f" Grey cells have no observation ({miss['missing']} of {miss['total']})."
+    else:
+        parts = [f"{chart_type.replace('_', ' ')} of {y_label}"]
+        if x_meta:
+            parts.append(f"by {x_meta['raw_label']}")
+        if color_meta:
+            parts.append(f"split by {color_meta['raw_label']}")
+        text = " ".join(parts) + "."
+    eb = annotations.get("error_bar")
+    if eb:
+        text += f" Marks show {eb['definition']}."
+    sig = annotations.get("significance")
+    if sig and sig.get("enabled"):
+        text += f" Differences vs {sig['control']} tested with BH-adjusted pairwise tests (alpha={sig['alpha']})."
+    text += " " + _n_phrase(annotations, desc)
+    return text
+
+
+def _n_phrase(annotations: dict, desc: dict) -> str:
+    """Caption must stand alone: spell the sample size out instead of pointing elsewhere."""
+    eb = annotations.get("error_bar") or {}
+    pairs = eb.get("values") or []
+    if pairs and all("n" in p for p in pairs):
+        items = [f"{'/'.join(map(str, p['levels']))} n={p['n']}" for p in pairs]
+        if len(items) <= 4:
+            return "Sample size: " + ", ".join(items) + "."
+        ns = [p["n"] for p in pairs]
+        return f"Sample size: {len(pairs)} levels, n={min(ns)}-{max(ns)}." if min(ns) != max(ns) \
+            else f"Sample size: n={ns[0]} per level ({len(pairs)} levels)."
+    single = annotations.get("n_labels") or {}
+    if single.get("all"):
+        return f"Sample size: n={single['all']}."
+    rows = int(desc.get("n_rows", 0) or 0)
+    return f"Sample size: n={rows} rows."
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description="build figure_spec.json from a raw table")
+    ap.add_argument("--data", required=True)
+    ap.add_argument("--case-id", default="case")
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--profile", default=None)
+    ap.add_argument("--part-of-whole", action="store_true")
+    ap.add_argument("--log-y", action="store_true")
+    ap.add_argument("--value-field", default=None, help="column the case asks about")
+    ap.add_argument("--group-field", default=None, help="column the case groups by")
+    ap.add_argument("--rules", default=None)
+    args = ap.parse_args(argv)
+
+    rules = load_rules(args.rules)
+    profile = args.profile or rules["export_spec"]["default_profile"]
+    df, read_log = read_table(Path(args.data))
+    df, meta = normalise_headers(df, rules["field_conventions"])
+    df, meta = infer_types(df, meta, rules["field_conventions"])
+    roles = assign_roles(df, meta, rules["field_conventions"])
+    forced = _apply_field_intent(roles, meta, args.value_field, args.group_field)
+    roles["forced"] = forced
+    if roles["y"] is None:
+        payload = {"ok": False, "error": "no numeric measure column found", "columns": [m["key"] for m in meta]}
+        write_json(Path(args.out), payload)
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return 3
+    flags = {"part_of_whole": args.part_of_whole, "log_y": True if args.log_y else None}
+    desc = build_descriptors(df, roles, rules["field_conventions"], rules["analysis"], flags)
+    desc["source_path"] = str(Path(args.data).resolve())
+    desc["source_sha256"] = hashlib.sha256(Path(args.data).read_bytes()).hexdigest()
+    desc["rows_read"] = int(len(df))
+    chart = select_chart(desc, rules)
+    spec = build_spec(df, meta, roles, desc, chart, rules, args.case_id, profile, flags)
+    spec["source"]["read_log"] = read_log
+    spec["source"]["columns_meta"] = meta
+    write_json(Path(args.out), spec)
+    print(json.dumps({"ok": True, "chart": chart["chart"], "rule": chart["rule"], "spec": str(Path(args.out))},
+                     ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
