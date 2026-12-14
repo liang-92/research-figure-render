@@ -4,13 +4,13 @@
 
 | 项 | 值 |
 | :-- | :-- |
-| 包文件名 | research-figure-render-v0.7.1.zip |
-| zip 字节数 | 124608 |
-| SHA256 | 1C11BA5E3971C28D01BE0DF0B4E5C9873607E40C691D62FE0F23A3EE5F0739A6 |
+| 包文件名 | research-figure-render-v0.7.2.zip |
+| zip 字节数 | 122400 |
+| SHA256 | C58CAEFD960B0E62CEFA742547E61388049AA2BADC8C16BA040B6A223122F8B8 |
 | 包内文件数 | 48 |
 | 包内总字节 | 337879 |
-| 提交 tag | v0.7.1 |
+| 提交 tag | v0.7.2 |
 
-tag \0.7.1\ 的树与 zip 解包内容逐字节一致（核对时须 \core.autocrlf=false\）。
+提交包已去掉外壳目录，zip 第一层就是 SKILL.md 与各子目录。tag \0.7.2\ 与 tag \0.7.1\ 指向同一棵包树，内容与 research-figure-render-v0.7.2.zip 逐字节一致（核对时须 \core.autocrlf=false\）。
 
-main 分支在 tag 之上仅多本文件一个，评审计数请按 tag。
+main 分支在包树之上仅多本文件一个，评审计数请按 tag 的 48 个文件。
