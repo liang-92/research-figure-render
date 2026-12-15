@@ -30,7 +30,7 @@ python scripts/run_case.py --data examples/example_case.csv --outdir /tmp/demo
  "figure": {"vector": ["/tmp/demo/figures/example_case_bar_error.pdf", "/tmp/demo/figures/example_case_bar_error.svg"],
             "raster": "/tmp/demo/figures/example_case_bar_error.png",
             "dpi": 300, "size_mm": [89, 60]},
- "checks": {"chart": "bar_error", "checks_total": 23, "checks_passed": 18, "checks_failed": [], "verdict": "pass"},
+ "checks": {"chart": "bar_error", "checks_total": 23, "checks_passed": 18, "checks_na": 5, "checks_failed": [], "checks_summary": "18 pass / 5 na / 0 fail", "verdict": "pass"},
  "anomalies": 0}
 ```
 

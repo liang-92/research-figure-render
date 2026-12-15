@@ -372,16 +372,24 @@ def run(spec_path: Path, data_path: Path, figure_path: Path | None = None, rules
 
     # 16 vector text is searchable
     vector = Path(figure_path).with_suffix(".pdf") if figure_path else None
+    svg = Path(figure_path).with_suffix(".svg") if figure_path else None
     if vector is not None and vector.exists():
         blob = vector.read_bytes()
         subtypes = {m.decode() for m in re.findall(rb"/Subtype\s*/(\w+)", blob)}
         embedded = bool(subtypes & {"Type0", "TrueType", "Type42", "CIDFontType2"})
-        ok = b"/Type3" not in blob and b"/Font" in blob and embedded
-        checks.append(_check("vector_text", "PDF keeps real text (searchable, font embedded)",
-                             "pass" if ok else "fail", "no Type3 glyphs, embedded font, text objects",
+        pdf_ok = b"/Type3" not in blob and b"/Font" in blob and embedded
+        svg_text = svg.read_text(encoding="utf-8", errors="replace") if svg is not None and svg.exists() else ""
+        text_nodes = svg_text.count("<text")
+        font_family = svg_text.count("font-family")
+        svg_ok = True if not svg_text else (text_nodes > 0 and font_family > 0)
+        ok = pdf_ok and svg_ok
+        checks.append(_check("vector_text", "PDF and SVG keep real text, not outlined glyphs",
+                             "pass" if ok else "fail",
+                             "PDF: no Type3 glyphs, embedded font; SVG: <text> nodes and font-family present",
                              {"type3": b"/Type3" in blob, "has_font_object": b"/Font" in blob,
-                              "font_subtypes": sorted(subtypes)},
-                             "byte scan of the pdf"))
+                              "font_subtypes": sorted(subtypes), "svg_text_nodes": text_nodes,
+                              "svg_font_family": font_family},
+                             "byte scan of the pdf and svg"))
     else:
         checks.append(_check("vector_text", "PDF keeps real text (searchable, font embedded)", "na",
                              "no pdf given", "no pdf given", "figure path not supplied"))
@@ -463,6 +471,7 @@ def run(spec_path: Path, data_path: Path, figure_path: Path | None = None, rules
                              "not re-run", "not re-run", "pass --determinism to enable"))
 
     passed = sum(1 for c in checks if c["status"] == "pass")
+    na = sum(1 for c in checks if c["status"] == "na")
     failed = [c["id"] for c in checks if c["status"] == "fail"]
     return {
         "case_id": spec["case_id"],
@@ -470,8 +479,10 @@ def run(spec_path: Path, data_path: Path, figure_path: Path | None = None, rules
         "checks_total": len(checks),
         "checks_evaluated": sum(1 for c in checks if c["status"] != "na"),
         "checks_passed": passed,
+        "checks_na": na,
         "checks_failed": failed,
-        "pass_rate": round(passed / max(1, len(checks) - sum(1 for c in checks if c["status"] == "na")), 4),
+        "checks_summary": f"{passed} pass / {na} na / {len(failed)} fail",
+        "pass_rate": round(passed / max(1, len(checks) - na), 4),
         "checks": checks,
         "verdict": "pass" if not failed else "fail",
     }
@@ -490,7 +501,8 @@ def main(argv=None) -> int:
     report = run(Path(args.spec), Path(args.data), Path(args.figure) if args.figure else None,
                  determinism=args.determinism)
     write_json(Path(args.out), report)
-    print(json.dumps({"ok": report["verdict"] == "pass", "passed": report["checks_passed"],
+    print(json.dumps({"ok": report["verdict"] == "pass", "summary": report["checks_summary"],
+                      "passed": report["checks_passed"], "na": report["checks_na"],
                       "failed": report["checks_failed"], "out": args.out}, ensure_ascii=False))
     if args.strict and report["verdict"] != "pass":
         return 1

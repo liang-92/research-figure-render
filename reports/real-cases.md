@@ -4,7 +4,7 @@
 
 `playground task download` 取回的题包里 `datasets: []`：真实输入只有 `task.md`（13,450 B）与 `challenge.json`，没有任何数据文件。题面点名了三套 UCI 数据集（混凝土抗压强度、鸢尾花、葡萄酒），于是按点名自建快照，逐列记录字段名、单位、类型、空值数与去重数。可视化题的选型规则全靠字段名与单位，**字段名对不上，选型规则就全部落空**，所以这份清单是本包的第一份证据，不是附表。
 
-原始归档留在 `_delivery` 侧的 `_real/data/`（不进提交包）：concrete 走 `.xls` + xlrd，iris 用 `bezdekIris.data`，wine 用 `wine.data`。行数与题面一致：1030 / 150 / 178。
+原始归档留在工作区（不随包，不可作为包内证据）：concrete 走 `.xls` + xlrd，iris 用 `bezdekIris.data`，wine 用 `wine.data`。行数与题面一致：1030 / 150 / 178。
 
 ## concrete — 1030 行（UCI Concrete Compressive Strength，id 165，Concrete_Data.xls）
 
@@ -59,11 +59,20 @@
 
 `Petal width` 与 `petal_width` 同时存在时，主键必须选 `sample_id`，不能选任何带 width 的列。本包的对应断言在 `selftest/run_selftest.py` 的 `alias_collision` 段（B 包同款），A 包的角色判定在 `scripts/figure_spec.py#_alias_hit`：拉丁别名整词匹配，CJK 别名才用子串（中文表头没有分隔符）。
 
-## 复跑
+## 运行结果（2026-12-15）
+
+三套数据各跑一次 `scripts/run_case.py`，图、`result.json`、`qc.json`、`figure_mapping.json`、`annotation_sources.json` 均在同一次运行中生成。
+
+| 案例 | 图型 | QC | `status` | 映射 / 标注 |
+| --- | --- | ---: | --- | --- |
+| concrete | scatter | 13 pass / 10 na / 0 fail | ok | 1 个系列、1 条标注，`all_match=true` |
+| iris | bar_error | 18 pass / 5 na / 0 fail | ok | 3 个系列、8 条标注，`all_match=true` |
+| wine | bar_error | 18 pass / 5 na / 0 fail | ok | 3 个系列、8 条标注，`all_match=true` |
+
+`na` 表示该检查对此图型不适用（例如无误差线、无显著性字母、单系列无图例），不计入通过率分母。复跑（输出写到包外临时目录，不写入包内）：
 
 ```bash
-cd _delivery
-python build_real_cases.py     # 从 _real/data 重建三个 case 的 data.csv 与 schema.json
+python scripts/run_case.py --case <case.json> --outdir "%TEMP%/a-real/iris"
 ```
 
-`_real/cases/<case>/case.json` 写明 value_field / group_field / question，是本包"案例声明字段优先于猜测"的输入。
+`<case.json>` 由工作区构建脚本从 UCI 快照重建（脚本不随包，不可作为包内证据）；包内固定样例见 `reports/traceability-sample.json`，不依赖运行目录。

@@ -16,6 +16,8 @@
 | D10 | P1 | 8 色色板判 fail：最小亮度差 0.011，黄色与浅蓝在白纸上无法区分 | `palette_audit` 对 8 色实测 `grayscale_ok: false` | 分类上限 6；`colour_safety` 承认标记形状为冗余通道并同时报告两个数值 | multiline 四系列：CIEDE2000 dE00 12.067（判定通过，≥10.0）、CIE76 16.477（参考值，不判定）、亮度差 0.0354（低于 0.08，靠 `shape_distinct: true` 兜底），判定通过与依据同时可见 |
 | D11 | P2 | 时间轴出现 `Feb / 15 / Mar / 2026-Mar` 混排 | matplotlib `ConciseDateFormatter` 在跨月短序列上自动换层级 | 固定 `DateFormatter("%m-%d")`，跨年才用 `%Y-%m`，并隐藏 offset text | 四案例时间轴均单行 |
 | D12 | P2 | 热图缺测格渲染成白色，与低值几乎同色 | 首版未设 `cmap.set_bad` | `set_bad("#D9D9D9")`，图内加 "grey = no observation"，图注写缺测格数 | edge 案例 9/44 格灰底并计入 anomalies |
+| D13 | P1 | 带 `task.md` 跑正规案例时 `status=partial`，`qc export_resolution` 报 200 dpi | `_flags_from_task` 对 `slide` 做子串匹配，任务文本里的 `Office/slide/diagram` 误触发 `slide` profile（200 dpi） | 只认显式 `profile:` 或“单栏/双栏/通栏”；`Office/slide/diagram` 不再改 profile | 三官方案例带 task：300 dpi、`status=ok`；selftest `task_profile=true` |
+| D14 | P1 | `result.json` 缺 `sources`、`change_records`，平台契约字段不全 | 旧结果只有 `case_id/status/uncertainty`，没有输入 hash 和清洗记录 | 新增 `sources`（data/case/task 的路径、字节、SHA256）与 `change_records`（读取行数、丢空列、缺失格）；失败路径同样保留 | `contract_guard.py` 默认 8 字段全 ok；iris 实跑 8/8 通过 |
 
 ## 复测口径
 

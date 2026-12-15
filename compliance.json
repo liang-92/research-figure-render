@@ -1,13 +1,13 @@
 {
   "root": ".",
-  "total_bytes": 337879,
+  "total_bytes": 369401,
   "checks": [
     {
       "id": "file_count",
       "name": "text files <= 50",
       "status": "pass",
       "detail": {
-        "count": 48
+        "count": 50
       },
       "severity": "P0"
     },
@@ -25,7 +25,7 @@
       "name": "package total <= 2 MB",
       "status": "pass",
       "detail": {
-        "bytes": 337879
+        "bytes": 369401
       },
       "severity": "P0"
     },
@@ -66,6 +66,15 @@
       "severity": "P0"
     },
     {
+      "id": "no_workdirs",
+      "name": "no _t, _tmp, work or __pycache__ inside the package",
+      "status": "pass",
+      "detail": {
+        "offenders": []
+      },
+      "severity": "P0"
+    },
+    {
       "id": "no_credentials",
       "name": "no embedded keys or passwords",
       "status": "pass",
@@ -83,7 +92,7 @@
         "has_frontmatter": true,
         "name": "research-figure-render",
         "description_chars": 127,
-        "bytes": 6499,
+        "bytes": 7680,
         "max_bytes": 8192,
         "extra_keys": []
       },
@@ -91,27 +100,26 @@
     }
   ],
   "findings": {
-    "file_count": 48,
-    "total_bytes": 337879,
+    "file_count": 50,
+    "total_bytes": 369401,
     "binary": [],
     "symlinks": [],
     "credentials": [],
     "too_large": [],
     "non_utf8": [],
-    "long_lines": []
+    "long_lines": [],
+    "forbidden": []
   },
   "frontmatter": {
     "ok": true,
     "has_frontmatter": true,
     "name": "research-figure-render",
     "description_chars": 127,
-    "bytes": 6499,
+    "bytes": 7680,
     "max_bytes": 8192,
     "extra_keys": []
   },
   "p0": [],
   "p1": [],
-  "verdict": "pass",
-  "files": 48,
-  "total_kb": 330.0
+  "verdict": "pass"
 }

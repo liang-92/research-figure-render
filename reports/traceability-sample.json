@@ -1,0 +1,283 @@
+{
+  "schema_version": "1.0",
+  "case_id": "iris",
+  "generated_by": "scripts/run_case.py",
+  "source": {
+    "file": "data.csv",
+    "rows_read": 150,
+    "rows_used": 150
+  },
+  "chart": "bar_error",
+  "figure": {
+    "pdf": "figures/case_bar_error.pdf",
+    "svg": "figures/case_bar_error.svg",
+    "png": "figures/case_bar_error.png"
+  },
+  "mapping": [
+    {
+      "series_id": "Iris-setosa",
+      "levels": [
+        "Iris-setosa"
+      ],
+      "columns": {
+        "x": "species",
+        "y": "petal length",
+        "color": null
+      },
+      "aggregation": "mean",
+      "n": 50,
+      "value": 1.462,
+      "lower": 1.43744,
+      "upper": 1.48656,
+      "source": "figure_spec.summary[0]",
+      "recomputed": {
+        "value": 1.462,
+        "n": 50
+      },
+      "matches": true
+    },
+    {
+      "series_id": "Iris-versicolor",
+      "levels": [
+        "Iris-versicolor"
+      ],
+      "columns": {
+        "x": "species",
+        "y": "petal length",
+        "color": null
+      },
+      "aggregation": "mean",
+      "n": 50,
+      "value": 4.26,
+      "lower": 4.193545,
+      "upper": 4.326455,
+      "source": "figure_spec.summary[1]",
+      "recomputed": {
+        "value": 4.26,
+        "n": 50
+      },
+      "matches": true
+    },
+    {
+      "series_id": "Iris-virginica",
+      "levels": [
+        "Iris-virginica"
+      ],
+      "columns": {
+        "x": "species",
+        "y": "petal length",
+        "color": null
+      },
+      "aggregation": "mean",
+      "n": 50,
+      "value": 5.552,
+      "lower": 5.47395,
+      "upper": 5.63005,
+      "source": "figure_spec.summary[2]",
+      "recomputed": {
+        "value": 5.552,
+        "n": 50
+      },
+      "matches": true
+    }
+  ],
+  "mapping_verification": {
+    "all_match": true,
+    "series_count": 3
+  },
+  "annotations": [
+    {
+      "id": "error_bar[0]",
+      "kind": "error_bar",
+      "label": "Iris-setosa",
+      "value": {
+        "lower": 1.43744,
+        "upper": 1.48656,
+        "n": 50
+      },
+      "source": "figure_spec.annotations.error_bar.values[0]",
+      "recomputed_from": {
+        "file": "data.csv",
+        "field": "petal length",
+        "filter": {
+          "field": "species",
+          "levels": [
+            "Iris-setosa"
+          ]
+        }
+      },
+      "recomputed": {
+        "lower": 1.43744,
+        "upper": 1.48656,
+        "n": 50
+      },
+      "matches": true
+    },
+    {
+      "id": "error_bar[1]",
+      "kind": "error_bar",
+      "label": "Iris-versicolor",
+      "value": {
+        "lower": 4.193545,
+        "upper": 4.326455,
+        "n": 50
+      },
+      "source": "figure_spec.annotations.error_bar.values[1]",
+      "recomputed_from": {
+        "file": "data.csv",
+        "field": "petal length",
+        "filter": {
+          "field": "species",
+          "levels": [
+            "Iris-versicolor"
+          ]
+        }
+      },
+      "recomputed": {
+        "lower": 4.193545,
+        "upper": 4.326455,
+        "n": 50
+      },
+      "matches": true
+    },
+    {
+      "id": "error_bar[2]",
+      "kind": "error_bar",
+      "label": "Iris-virginica",
+      "value": {
+        "lower": 5.47395,
+        "upper": 5.63005,
+        "n": 50
+      },
+      "source": "figure_spec.annotations.error_bar.values[2]",
+      "recomputed_from": {
+        "file": "data.csv",
+        "field": "petal length",
+        "filter": {
+          "field": "species",
+          "levels": [
+            "Iris-virginica"
+          ]
+        }
+      },
+      "recomputed": {
+        "lower": 5.47395,
+        "upper": 5.63005,
+        "n": 50
+      },
+      "matches": true
+    },
+    {
+      "id": "n_label[Iris-setosa]",
+      "kind": "sample_size",
+      "label": "Iris-setosa",
+      "value": 50,
+      "source": "figure_spec.annotations.n_labels[Iris-setosa]",
+      "recomputed_from": {
+        "file": "data.csv",
+        "field": "petal length"
+      },
+      "matches": true
+    },
+    {
+      "id": "n_label[Iris-versicolor]",
+      "kind": "sample_size",
+      "label": "Iris-versicolor",
+      "value": 50,
+      "source": "figure_spec.annotations.n_labels[Iris-versicolor]",
+      "recomputed_from": {
+        "file": "data.csv",
+        "field": "petal length"
+      },
+      "matches": true
+    },
+    {
+      "id": "n_label[Iris-virginica]",
+      "kind": "sample_size",
+      "label": "Iris-virginica",
+      "value": 50,
+      "source": "figure_spec.annotations.n_labels[Iris-virginica]",
+      "recomputed_from": {
+        "file": "data.csv",
+        "field": "petal length"
+      },
+      "matches": true
+    },
+    {
+      "id": "significance",
+      "kind": "significance_letters",
+      "label": "letters and adjusted p",
+      "value": {
+        "letters": {
+          "Iris-setosa": "a",
+          "Iris-versicolor": "b",
+          "Iris-virginica": "c"
+        },
+        "pairs": [
+          {
+            "a": "Iris-versicolor",
+            "b": "Iris-setosa",
+            "n_a": 50,
+            "n_b": 50,
+            "method": "welch_t",
+            "p": 9.93443e-46,
+            "p_adj": 9.93443e-46
+          },
+          {
+            "a": "Iris-virginica",
+            "b": "Iris-setosa",
+            "n_a": 50,
+            "n_b": 50,
+            "method": "welch_t",
+            "p": 9.26963e-50,
+            "p_adj": 1.85393e-49
+          }
+        ]
+      },
+      "source": "figure_spec.annotations.significance",
+      "recomputed_from": {
+        "file": "data.csv",
+        "field": "petal length",
+        "group": "species",
+        "method": "figure_spec.significance"
+      },
+      "recomputed": {
+        "letters": {
+          "Iris-setosa": "a",
+          "Iris-versicolor": "b",
+          "Iris-virginica": "c"
+        }
+      },
+      "matches": true
+    },
+    {
+      "id": "y_limits",
+      "kind": "axis_limit",
+      "label": "y axis range",
+      "value": [
+        0.0,
+        7.935
+      ],
+      "source": "figure_spec.axes.y.limits",
+      "recomputed_from": {
+        "file": "data.csv",
+        "field": "petal length"
+      },
+      "recomputed": {
+        "min": 1.0,
+        "max": 6.9
+      },
+      "matches": true
+    }
+  ],
+  "annotation_verification": {
+    "all_match": true,
+    "annotation_count": 8
+  },
+  "result_status": "ok",
+  "qc": {
+    "checks_passed": 18,
+    "checks_total": 23,
+    "verdict": "pass"
+  }
+}

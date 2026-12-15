@@ -144,6 +144,8 @@ DEFAULT_FIELDS = [
     {"name": "checks", "type": "object", "required": True},
     {"name": "anomalies", "type": "array", "required": True},
     {"name": "uncertainty", "type": "array", "required": False},
+    {"name": "sources", "type": "array", "required": True},
+    {"name": "change_records", "type": "array", "required": True},
 ]
 
 

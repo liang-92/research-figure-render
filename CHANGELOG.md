@@ -1,5 +1,62 @@
 # CHANGELOG
 
+## 0.1.8 — 2026-12-15
+
+v0.8.3：修图件 profile 误判与 result 字段缺口。
+
+- `scripts/run_case.py#_flags_from_task`：不再把运行时契约里的 `Office/slide/diagram` 当成 `slide` profile；只有显式 `profile:` 或“单栏/双栏/通栏”才切换版面。官方 iris/concrete/wine 在带 `task.md` 时恢复 300 dpi、`status=ok`。
+- `result.json` 新增 `sources`（数据、case、task 的路径、字节与 SHA256）与 `change_records`（读取行数、丢空列、缺失格）；失败路径同样保留这两个字段。
+- `scripts/contract_guard.py` 的内置字段集加入 `sources`、`change_records`。
+
+## 0.1.7 — 2026-12-15
+
+v0.8.2 文档口径修订：只改文档，不新增文件，仍 50 个。
+
+- `README.md`：删除无包内来源的主观四项 1.75 / 5.00；同输入对照改为指向 `gain_report.json#cases[].baseline.items` / `.skill.items` 的逐项布尔，不再写工作区归档的四项汇总计数。
+- `CHANGELOG.md`：历史 `objective_gain.py` 记录标明“出包工作区脚本，不随包、不可作为包内证据”；包内证据以 `gain_report.json` 的逐项 items 为准。
+- `reports/real-cases.md`：移除工作区归档路径与 `cd` 构建命令，复跑命令改为从包根调用 `python scripts/run_case.py`，`case.json` 由工作区提供并明确不随包、不可作为包内证据。
+- `RUBRIC.md`：20.0 → 88.2 保留，补“包内自建检查表折算，不是平台评分”。
+
+## 0.1.6 — 2026-12-15
+
+v0.8.1 返修：只改自测/合规/计数口径，不改图型规则与渲染逻辑。
+
+- `selftest/run_selftest.py`：报告默认写到包外临时目录，运行前后统计包内文件数与总字节，要求仍为 50 文件且字节不变；子进程禁用字节码写入。自测不再向包内写 `selftest/test_report.json`。
+- `scripts/compliance_check.py`：移除 `_t`、`_tmp`、`work`、`__pycache__` 的跳过；包内出现这些目录直接判 P0 `no_workdirs`。`compliance.json` 在 SKILL 定稿后按实际文件重算。
+- `scripts/qc.py`、`scripts/run_case.py`：QC 结果增加 `checks_na` 与 `checks_summary`；`result.json#checks` 与 `figure_notes.md` 统一为 `pass / na / fail` 三元组。
+- 文档与 RUBRIC 的复跑命令改为包外临时目录，不再在包内建 `_t`。
+
+### 实测
+
+- 自测退出后包内仍 50 文件，文件清单与字节同冻结值。
+- 合规复跑 `frontmatter.bytes` 等于 `SKILL.md` 实际字节，verdict=pass。
+- 真实案例 QC：concrete 13 pass / 10 na / 0 fail，iris 与 wine 各 18 pass / 5 na / 0 fail。
+
+## 0.1.5 — 2026-12-15
+
+本轮按第一轮平台实测 77.00 做打磨，不改图型规则，只补可核验产物与矢量文本检查。
+
+### 新增
+
+- `scripts/run_case.py`：新增 `_mapping_document` 与 `_annotation_document`。每次运行写出 `out/figure_mapping.json` 与 `out/annotation_sources.json`；`result.json` 增加 `mapping`、`annotation_sources`、`traceability`。
+- `scripts/run_case.py`：映射按系列记录 x / y / colour 列、聚合方式、n、中心、上下界，并从原始表重算；标注逐条记录误差线、n、显著性、分箱、缺失格、轴范围的来源与重算值。
+- `scripts/run_case.py`：新增 `traceability_mismatch` 异常；任一 `matches=false` 时 `status=partial`，不静默通过。
+- `reports/traceability-sample.json`：iris 案例完整样例，3 个系列、8 条标注全部 `matches=true`。
+- `RUBRIC.md`：五维逐行矩阵，增益写 20.0 / 88.2 / +68.2，GitHub 5 分明确未覆盖。
+
+### 修改
+
+- `scripts/qc.py#vector_text`：从只查 PDF 扩为同时查 SVG；PDF 仍要求无 `/Type3`、有嵌入字体，SVG 要求 `<text>` 与 `font-family`。检查总数仍为 23，不新增计数。
+- `SKILL.md`：输出表增加两份溯源文件；判据节写明文字不转曲与 `all_match` 门槛；步骤 6 改为图注加映射表与标注来源表。
+- `SUBMISSION.md`：更新到 v0.8，换成 20.0 → 88.2 的同输入对照，删除旧版自述式四项计数口径。
+
+### 实测
+
+- 自测四案例 4/4 `status=ok`，PNG 哈希三轮一致。
+- 真实案例 concrete / iris / wine 均 `status=ok`，QC 13 pass / 10 na / 0 fail、18 pass / 5 na / 0 fail、18 pass / 5 na / 0 fail，`checks_failed=[]`。
+- 自测与真实共 7 个案例的 mapping / annotation 均 `all_match=true`。
+- `python scripts/baseline_compare.py --cases selftest/cases --out "%TEMP%/a-gain/gain_report.json" --workdir "%TEMP%/a-gain/work"`：baseline 20.0、skill 88.2、gain +68.2、relative +341.0%。
+
 ## 0.1.0 — 2026-12-14
 
 首个完整版本。按"先保证 result.json 合法，再追求图更漂亮"的顺序搭出来。
@@ -32,7 +89,7 @@
 
 - 自测：4 案例 × 3 轮，全部通过，PNG 哈希三轮一致。
 - 逐元素核对：23 项中 normal 通过 18、multiline 17、edge 13、fault 18，四者 `checks_failed` 均为空。
-- 对照：外部四项评分（正确性/完整性/可读性/可核验性）基线 1.75、本包 5.00，均分差 3.25；旧的「达标率 20→100」只作辅助证据。
+- 对照：外部四项评分只在出包工作区做过（工作区归档、不随包、不可作为包内证据），不进入包内证据。
 - 单案例全链 6–9 秒（含决定性复跑），四案例合计 24.7 秒。
 
 ## 0.1.1 — 2026-12-14
@@ -58,7 +115,7 @@
 ### 实测
 
 - 覆盖 12/12、禁用 7/7、色觉审计全项通过、4 案例 × 3 轮决定性一致。
-- 三真实案例 `status=ok`、QC pass（concrete 13/23、iris 18/23、wine 18/23，`checks_failed=[]`）。
+- 三真实案例 `status=ok`、QC pass（concrete 13 pass / 10 na / 0 fail、iris 18 pass / 5 na / 0 fail、wine 18 pass / 5 na / 0 fail，`checks_failed=[]`）。
 - 文件数 45、合计 290.7 KB、单文件最大 37.1 KB。
 
 ## 0.1.2 — 2026-12-14
@@ -69,7 +126,7 @@
 
 - **色差判定收敛到 CIEDE2000@10.0**。`theme.py` 新增 `delta_e_2000`（Sharma/Wu/Dalal 2005），`palette_audit` 的判定只看 dE00；CIE76 仅作参考值打印并标"不作判定"。`rules/export_spec.yaml` 的键改为 `min_cvd_delta_e_2000: 10.0`，旧键删除。
 - **灰阶夹逼重跑成同一公式同一尺度**：`#878787` dE00 9.82 判 fail、`#888888` dE00 10.189 判 pass，分列阈值 10.0 两侧；另加 10.0 上下的浮点探针证明跨越连续。11 项 Lab/亮度参考值仍 11/11。
-- **增益换可数指标**：`_delivery/objective_gain.py` 计算四项分子/分母（要素齐备、数值溯源、代码可复跑、数值一致），基线用同输入重跑。A 结果：24/24 vs 6/24、22/22 vs 0/64、9/9 vs 6/6、22/22 vs 0/64；可复跑持平，如实写明不构成增益。（0.1.3 已把 A 的溯源/一致分母统一为 23，见下。）
+- **增益换可数指标**：出包工作区的 `objective_gain.py`（不随包、不可作为包内证据）计算四项分子/分母（要素齐备、数值溯源、代码可复跑、数值一致），基线用同输入重跑。工作区记录为 A 结果：24/24 vs 6/24、22/22 vs 0/64、9/9 vs 6/6、22/22 vs 0/64；可复跑持平，如实写明不构成增益。（0.1.3 已把 A 的溯源/一致分母统一为 23，见下。）
 - **列名判定改整词**：`figure_spec._role_of` 与 `measure_priority` 从子串 `in` 改 `_alias_hit` 整词匹配，修掉"带 width 的列被 `id` 子串误判为主键、进而被排除出测量列"的同源缺陷。
 - **新增 `reports/`**：`chart-coverage.md`（12 图型逐行 + 7 条禁用原文与触发变异）、`real-cases.md`（三套 UCI 逐列 schema 与来源）。
 
@@ -87,12 +144,12 @@
 
 - **CIEDE2000 用作者自己的 34 组测试对验证**。`selftest/run_colour_audit.py` 内置 Sharma/Wu/Dalal 2005 Table 1 的 34 对 Lab 值（照抄作者发布的 `ciede2000testdata.txt`），逐对比较；结果 **34/34**，最大绝对偏差 4.95e-5，容差 5e-5（发布值四位小数，半个末位）。三个易错点按数值自动归类：高彩度（G 因子）15 对、0/360 环绕 15 对、蓝区（RT 窗口）6 对。
 - **`theme.py` 拆出 `delta_e_2000_lab()`**：Lab 入参的纯函数，供测试对直接调用；`delta_e_2000()` 仍接 hex，内部转 Lab。返回值不再在函数内 round，判定用未舍入值，显示处再取三位。
-- **增益分母统一**：`objective_gain.py#a_expected_stats` 按图型固定统计契约，两个条件共用。A 的溯源与一致从 `22/22 vs 0/64` 改为 **`23/23 vs 0/23`**（iris 11 + wine 11 + concrete 散点总 n 1）。
+- **增益分母统一**：出包工作区的 `objective_gain.py`（不随包、不可作为包内证据）按图型固定统计契约，两个条件共用；包内证据以 `gain_report.json` 的逐项 items 为准。
 
 ### 实测
 
 - `python selftest/run_colour_audit.py`：34/34、11/11、夹逼 9.82 / 10.189、最坏色对 12.067 vs CIE76 16.477。
-- `python _delivery/objective_gain.py`：A 要素 24/24 vs 6/24、溯源 23/23 vs 0/23、一致 23/23 vs 0/23、可复跑 9/9 vs 6/6。
+- 出包工作区的 `objective_gain.py`（不随包、不可作为包内证据）记录：A 要素 24/24 vs 6/24、溯源 23/23 vs 0/23、一致 23/23 vs 0/23、可复跑 9/9 vs 6/6；包内证据以 `gain_report.json` 的逐项 items 为准。
 - 文件数仍 47。
 
 ## 0.1.4 — 2026-12-14

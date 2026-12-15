@@ -31,7 +31,8 @@ CREDENTIAL_PATTERNS = [
     (r"-----BEGIN [A-Z ]*PRIVATE KEY-----", "private key block"),
 ]
 
-SKIP_DIRS = {".git", "__pycache__", "_t", "work", "outputs", ".pytest_cache", "node_modules"}
+SKIP_DIRS = {".git", "outputs", ".pytest_cache", "node_modules"}
+FORBIDDEN = {"_t", "_tmp", "work", "__pycache__"}
 
 
 def iter_files(root: Path):
@@ -45,10 +46,12 @@ def iter_files(root: Path):
 def scan(root: Path) -> dict:
     files = list(iter_files(root))
     findings = {"file_count": 0, "total_bytes": 0, "binary": [], "symlinks": [], "credentials": [],
-                "too_large": [], "non_utf8": [], "long_lines": []}
+                "too_large": [], "non_utf8": [], "long_lines": [], "forbidden": []}
     total = 0
     for path in files:
         rel = str(path.relative_to(root)).replace("\\", "/")
+        if set(rel.split("/")) & FORBIDDEN:
+            findings["forbidden"].append({"path": rel})
         if path.is_symlink():
             findings["symlinks"].append({"path": rel, "target": os.readlink(path)})
             continue
@@ -121,6 +124,8 @@ def evaluate(root: Path) -> dict:
         {"offenders": findings["long_lines"]}, severity="P1")
     add("utf8", "every text file decodes as UTF-8", not findings["non_utf8"], {"offenders": findings["non_utf8"]})
     add("no_symlink", "no symbolic links", not findings["symlinks"], {"offenders": findings["symlinks"]})
+    add("no_workdirs", "no _t, _tmp, work or __pycache__ inside the package",
+        not findings["forbidden"], {"offenders": findings["forbidden"]})
     add("no_credentials", "no embedded keys or passwords", not findings["credentials"],
         {"offenders": findings["credentials"]})
     add("frontmatter", "SKILL.md has name + description and stays under 8 KB", fm["ok"], fm)

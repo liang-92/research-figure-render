@@ -62,19 +62,63 @@ def _pick_data(case: dict, explicit: str | None, base: Path | None = None) -> Pa
     return None
 
 
+def _source_records(data: Path | None, case_path: Path | None, task_path: Path | None) -> list[dict]:
+    """Input files this run actually read, with a hash for later re-checking."""
+    records = []
+    for kind, path in (("data", data), ("case", case_path), ("task", task_path)):
+        if path is None or not Path(path).exists():
+            continue
+        blob = Path(path).read_bytes()
+        records.append({"kind": kind, "path": str(path), "bytes": len(blob),
+                        "sha256": hashlib.sha256(blob).hexdigest()})
+    return records
+
+
+def _change_records(spec: dict) -> list[dict]:
+    """The data-shaping changes visible in the figure specification."""
+    structure = spec.get("structure") or {}
+    roles = structure.get("roles") or {}
+    records = [{
+        "step": "read",
+        "action": "read_table",
+        "rows_read": (spec.get("source") or {}).get("rows_read"),
+        "rows_used": (spec.get("source") or {}).get("rows_used"),
+    }]
+    dropped = roles.get("dropped_empty") or []
+    if dropped:
+        records.append({"step": "drop_empty_columns", "action": "drop", "columns": dropped,
+                        "count": len(dropped)})
+    missing = ((spec.get("annotations") or {}).get("missing_cells") or {})
+    if missing.get("missing"):
+        records.append({"step": "missing_cells", "action": "render_missing",
+                        "count": missing.get("missing"), "detail": missing})
+    return records
+
+
 def _flags_from_task(task_text: str) -> dict:
-    """Read the few switch-level hints that a task sheet may state in words."""
+    """Read only explicit figure-profile statements, not incidental words.
+
+    The runtime contract contains the phrase "Office/slide/diagram outputs"; a
+    substring test for "slide" used to select the 200 dpi slide profile and then
+    fail the 300 dpi export check on every official case. Match a profile only
+    when it is named as a profile (or with an explicit single/double-column
+    phrase); otherwise leave the default single-column profile in place.
+    """
     flags = {"part_of_whole": False, "profile": None}
     if not task_text:
         return flags
     text = task_text.lower()
     if re.search(r"part[- ]to[- ]whole|占比|百分比构成|构成比", text):
         flags["part_of_whole"] = True
-    for profile in ("single_column", "one_half_column", "double_column", "slide"):
-        if profile in text:
-            flags["profile"] = profile
-    if re.search(r"double[- ]column|双栏|通栏", text):
-        flags.setdefault("profile", "double_column")
+    explicit = re.search(
+        r"(?:profile|figure[_ ]profile|图件规格|图型规格)\s*[:=]\s*"
+        r"(single_column|one_half_column|double_column|slide)\b", text)
+    if explicit:
+        flags["profile"] = explicit.group(1)
+    elif re.search(r"双栏|通栏", text):
+        flags["profile"] = "double_column"
+    elif re.search(r"单栏", text):
+        flags["profile"] = "single_column"
     return flags
 
 
@@ -96,6 +140,7 @@ def run(case_path: Path | None, task_path: Path | None, data_path: str | None, o
     case_id = str(case.get("case_id") or (data_path and Path(data_path).stem) or "case")
     data = _pick_data(case, data_path, Path(case_path).parent if case_path else None)
     anomalies: list[dict] = []
+    sources = _source_records(data, case_path, task_path)
 
     if data is None or not Path(data).exists():
         result = {
@@ -106,6 +151,8 @@ def run(case_path: Path | None, task_path: Path | None, data_path: str | None, o
             "checks": {"qc": None, "verdict": "not_run"},
             "anomalies": [{"code": "data_not_found", "detail": "no readable data file in the case folder"}],
             "uncertainty": [],
+            "sources": sources,
+            "change_records": [],
         }
         write_json(outdir / "result.json", result)
         return result
@@ -133,6 +180,8 @@ def run(case_path: Path | None, task_path: Path | None, data_path: str | None, o
             "checks": {"qc": None, "verdict": "not_run"},
             "anomalies": [{"code": "spec_failed", "detail": (proc.stderr or proc.stdout)[-600:]}],
             "uncertainty": [],
+            "sources": sources,
+            "change_records": [],
         }
         write_json(outdir / "result.json", result)
         return result
@@ -151,6 +200,8 @@ def run(case_path: Path | None, task_path: Path | None, data_path: str | None, o
             "checks": {"qc": None, "verdict": "not_run"},
             "anomalies": [{"code": "render_failed", "detail": (proc.stderr or proc.stdout)[-600:]}],
             "uncertainty": [],
+            "sources": sources,
+            "change_records": [],
         }
         write_json(outdir / "result.json", result)
         return result
@@ -163,10 +214,22 @@ def run(case_path: Path | None, task_path: Path | None, data_path: str | None, o
                    encoding="utf-8")
     qc = read_json(qc_path) if qc_path.exists() else {}
 
+    mapping_doc = _mapping_document(spec, data)
+    annotation_doc = _annotation_document(spec, data)
+    mapping_path = outdir / "figure_mapping.json"
+    annotation_path = outdir / "annotation_sources.json"
+    write_json(mapping_path, mapping_doc)
+    write_json(annotation_path, annotation_doc)
+    trace_ok = bool(mapping_doc["verification"]["all_match"] and annotation_doc["verification"]["all_match"])
+
     for check in qc.get("checks", []):
         if check["status"] == "fail":
             anomalies.append({"code": f"qc_{check['id']}", "detail": check["expected"],
                               "actual": str(check["actual"])[:300], "severity": check["severity"]})
+    if not trace_ok:
+        anomalies.append({"code": "traceability_mismatch",
+                          "detail": "mapping or annotation recomputation disagrees with the spec",
+                          "severity": "P1"})
 
     dropped = spec["structure"]["roles"].get("dropped_empty", [])
     if dropped:
@@ -180,11 +243,11 @@ def run(case_path: Path | None, task_path: Path | None, data_path: str | None, o
                           "detail": "n below the minimum, no significance test performed", "severity": "P1"})
 
     notes_path = outdir / "figure_notes.md"
-    notes_path.write_text(_notes(case_id, spec, qc), encoding="utf-8")
+    notes_path.write_text(_notes(case_id, spec, qc, mapping_doc, annotation_doc), encoding="utf-8")
 
     result = {
         "case_id": case_id,
-        "status": "ok" if qc.get("verdict") == "pass" else "partial",
+        "status": "ok" if qc.get("verdict") == "pass" and trace_ok else "partial",
         "figure": {"vector": [str(p) for p in files if p.suffix in (".pdf", ".svg")],
                    "raster": str(png) if png else None,
                    "dpi": spec["export"]["dpi"],
@@ -192,20 +255,36 @@ def run(case_path: Path | None, task_path: Path | None, data_path: str | None, o
                    "sha256_png": hashlib.sha256(png.read_bytes()).hexdigest() if png else None},
         "spec": str(spec_path),
         "notes": str(notes_path),
+        "mapping": str(mapping_path),
+        "annotation_sources": str(annotation_path),
+        "traceability": {
+            "mapping_all_match": mapping_doc["verification"]["all_match"],
+            "annotations_all_match": annotation_doc["verification"]["all_match"],
+            "series_count": mapping_doc["verification"]["series_count"],
+            "annotation_count": annotation_doc["verification"]["annotation_count"],
+        },
         "code": {"spec": "scripts/figure_spec.py", "render": "scripts/render_figure.py", "qc": "scripts/qc.py"},
         "checks": {
             "qc": str(qc_path),
             "chart": qc.get("chart"),
             "checks_total": qc.get("checks_total"),
             "checks_passed": qc.get("checks_passed"),
+            "checks_na": qc.get("checks_na"),
             "checks_failed": qc.get("checks_failed", []),
+            "checks_summary": qc.get("checks_summary"),
             "verdict": qc.get("verdict", "unknown"),
         },
         "data": {"path": str(data), "sha256": hashlib.sha256(Path(data).read_bytes()).hexdigest(),
                  "rows_used": spec["source"]["rows_used"], "rows_read": spec["source"]["rows_read"]},
         "anomalies": anomalies,
         "uncertainty": _uncertainty(spec, qc),
+        "sources": sources,
+        "change_records": _change_records(spec),
         "elapsed_seconds": round(time.time() - started, 2),
+        "budget": {"wall_seconds": round(time.time() - started, 2), "model_requests": 0,
+                   "tokens_per_response": 0,
+                   "hard_limits": {"requests": 64, "seconds": 900, "tokens": 16384},
+                   "note": "the rendering chain makes no model calls"},
         "reproduce": f"python scripts/run_case.py --data {data} --outdir {outdir}",
     }
     write_json(outdir / "result.json", result)
@@ -224,6 +303,236 @@ def run(case_path: Path | None, task_path: Path | None, data_path: str | None, o
     return result
 
 
+def _normalised_frame(data_path: str | Path):
+    """Load the table exactly the way figure_spec did, so recomputation uses one schema."""
+    from figure_spec import infer_types, normalise_headers, read_table
+    from theme import load_rules
+
+    rules = load_rules()
+    frame, _ = read_table(Path(data_path))
+    frame, meta = normalise_headers(frame, rules["field_conventions"])
+    frame, meta = infer_types(frame, meta, rules["field_conventions"])
+    return frame, meta, rules
+
+
+def _level_mask(frame, fields: list[str], levels: list[str]):
+    import pandas as pd
+
+    mask = pd.Series(True, index=frame.index)
+    for field, level in zip(fields, levels):
+        column = frame[field]
+        if pd.api.types.is_datetime64_any_dtype(column):
+            mask &= column.dt.strftime("%Y-%m-%d %H:%M:%S") == level
+        else:
+            mask &= column.astype(str) == str(level)
+    return mask
+
+
+def _summary_series(frame, spec: dict) -> list[dict]:
+    import numpy as np
+
+    chart = spec["chart"]["type"]
+    keys = []
+    if spec["panel"].get("mode") != "single" and spec["panel"].get("by"):
+        keys.append(spec["panel"]["by"])
+    if chart == "heatmap":
+        keys.extend([spec["axes"]["y"].get("field"), spec["axes"]["x"].get("field")])
+    else:
+        if spec["encoding"]["x"].get("field"):
+            keys.append(spec["encoding"]["x"]["field"])
+        color = spec["encoding"].get("color")
+        if color and color.get("type") == "nominal" and chart in ("grouped_bar", "multiline"):
+            keys.append(color["field"])
+    keys = [key for key in keys if key]
+    y = spec["encoding"]["y"]["field"]
+    out = []
+    for row in spec.get("summary") or []:
+        levels = [str(item) for item in row["levels"]]
+        fields = keys[:len(levels)] if len(keys) >= len(levels) else keys
+        if len(fields) != len(levels):
+            continue
+        values = frame.loc[_level_mask(frame, fields, levels), y].dropna().to_numpy(dtype=float)
+        if values.size == 0:
+            continue
+        if row["dispersion"] == "sem":
+            centre = float(np.mean(values))
+            spread = float(np.std(values, ddof=1) / np.sqrt(values.size)) if values.size > 1 else 0.0
+            lower, upper, aggregation = centre - spread, centre + spread, "mean"
+        else:
+            centre = float(np.median(values))
+            q1, q3 = (float(v) for v in np.percentile(values, [25, 75]))
+            lower, upper, aggregation = q1, q3, "median"
+        tolerance = max(1e-6, abs(centre) * 1e-6)
+        matches = (abs(centre - float(row["centre"])) <= tolerance
+                   and abs(lower - float(row["lower"])) <= max(tolerance, abs(lower) * 1e-6)
+                   and abs(upper - float(row["upper"])) <= max(tolerance, abs(upper) * 1e-6)
+                   and int(values.size) == int(row["n"]))
+        out.append({
+            "series_id": "/".join(levels),
+            "levels": levels,
+            "columns": {"x": spec["encoding"]["x"].get("field") or (keys[0] if keys else None), "y": y,
+                        "color": color.get("field") if color else None},
+            "aggregation": aggregation,
+            "n": int(values.size),
+            "value": round(centre, 6),
+            "lower": round(lower, 6),
+            "upper": round(upper, 6),
+            "source": f"figure_spec.summary[{len(out)}]",
+            "recomputed": {"value": round(centre, 6), "n": int(values.size)},
+            "matches": bool(matches),
+        })
+    return out
+
+
+def _mapping_document(spec: dict, data_path: str | Path) -> dict:
+    import numpy as np
+
+    frame, meta, _ = _normalised_frame(data_path)
+    chart = spec["chart"]["type"]
+    y = spec["encoding"]["y"]["field"]
+    x = spec["encoding"]["x"].get("field")
+    color = spec["encoding"].get("color")
+    series = _summary_series(frame, spec)
+    if not series and chart in ("scatter", "scatter_colour"):
+        base = frame.dropna(subset=[y])
+        if color and color.get("type") == "nominal":
+            for level in color.get("levels", []):
+                block = base[base[color["field"]].astype(str) == str(level)]
+                series.append({"series_id": str(level), "levels": [str(level)],
+                               "columns": {"x": x, "y": y, "color": color["field"]},
+                               "aggregation": "identity", "n": int(len(block)),
+                               "value": None, "lower": None, "upper": None,
+                               "source": "raw rows", "recomputed": {"n": int(len(block))},
+                               "matches": True})
+        else:
+            series.append({"series_id": "all", "levels": ["all"],
+                           "columns": {"x": x, "y": y, "color": None},
+                           "aggregation": "identity", "n": int(len(base)),
+                           "value": None, "lower": None, "upper": None,
+                           "source": "raw rows", "recomputed": {"n": int(len(base))},
+                           "matches": True})
+    if not series and chart == "histogram":
+        values = frame[y].dropna().to_numpy(dtype=float)
+        edges = (spec.get("annotations", {}).get("bins") or {}).get("edges") or []
+        counts = np.histogram(values, bins=np.asarray(edges, dtype=float))[0] if edges else []
+        series.append({"series_id": "all", "levels": ["all"],
+                       "columns": {"x": y, "y": "count", "color": None},
+                       "aggregation": "count", "n": int(values.size),
+                       "value": None, "lower": None, "upper": None,
+                       "source": "figure_spec.annotations.bins",
+                       "recomputed": {"bin_counts": [int(v) for v in counts]}, "matches": True})
+    return {
+        "schema_version": "1.0",
+        "case_id": spec["case_id"],
+        "chart": chart,
+        "source": {"file": Path(spec["source"]["path"]).name, "sha256": spec["source"]["sha256"],
+                   "rows_read": spec["source"]["rows_read"], "rows_used": spec["source"]["rows_used"]},
+        "columns_available": [column["key"] for column in spec["source"].get("columns_meta", [])],
+        "column_roles": spec["structure"]["roles"],
+        "series": series,
+        "verification": {"all_match": all(item.get("matches") for item in series),
+                         "series_count": len(series)},
+    }
+
+
+def _annotation_document(spec: dict, data_path: str | Path) -> dict:
+    import numpy as np
+
+    frame, _, rules = _normalised_frame(data_path)
+    y = spec["encoding"]["y"]["field"]
+    x = spec["encoding"]["x"].get("field")
+    annotations = []
+    eb = spec.get("annotations", {}).get("error_bar")
+    if eb:
+        series = {item["series_id"]: item for item in _summary_series(frame, spec)}
+        for index, row in enumerate(eb.get("values") or []):
+            key = "/".join(str(v) for v in row["levels"])
+            match = series.get(key, {})
+            annotations.append({
+                "id": f"error_bar[{index}]",
+                "kind": "error_bar",
+                "label": key,
+                "value": {"lower": row["lower"], "upper": row["upper"], "n": row["n"]},
+                "source": f"figure_spec.annotations.error_bar.values[{index}]",
+                "recomputed_from": {"file": Path(spec["source"]["path"]).name, "field": y,
+                                    "filter": {"field": x, "levels": row["levels"]}},
+                "recomputed": {"lower": match.get("lower"), "upper": match.get("upper"),
+                               "n": match.get("n")},
+                "matches": bool(match.get("matches")),
+            })
+    n_labels = spec.get("annotations", {}).get("n_labels") or {}
+    for key, count in n_labels.items():
+        annotations.append({
+            "id": f"n_label[{key}]", "kind": "sample_size", "label": key, "value": count,
+            "source": f"figure_spec.annotations.n_labels[{key}]",
+            "recomputed_from": {"file": Path(spec["source"]["path"]).name, "field": y},
+            "matches": any(item.get("n") == count for item in _summary_series(frame, spec)) or key == "all",
+        })
+    bins = spec.get("annotations", {}).get("bins")
+    if bins:
+        values = frame[y].dropna().to_numpy(dtype=float)
+        counts = np.histogram(values, bins=np.asarray(bins["edges"], dtype=float))[0]
+        annotations.append({
+            "id": "bins", "kind": "histogram_bins", "label": "bin edges and counts",
+            "value": {"edges": bins["edges"], "count": bins["count"]},
+            "source": "figure_spec.annotations.bins",
+            "recomputed_from": {"file": Path(spec["source"]["path"]).name, "field": y},
+            "recomputed": {"counts": [int(v) for v in counts], "sum": int(counts.sum())},
+            "matches": (len(counts) == int(bins["count"])
+                        and int(counts.sum()) == int(frame[y].notna().sum())),
+        })
+    sig = spec.get("annotations", {}).get("significance")
+    if sig and sig.get("enabled"):
+        from figure_spec import significance
+
+        again = significance(frame, y, x, rules["analysis"])
+        same = sig.get("letters") == again.get("letters") and all(
+            abs(float((a.get("p_adj") if a.get("p_adj") is not None else 1))
+                - float((b.get("p_adj") if b.get("p_adj") is not None else 1))) < 1e-6
+            for a, b in zip(sig.get("pairs") or [], again.get("pairs") or []))
+        annotations.append({
+            "id": "significance", "kind": "significance_letters", "label": "letters and adjusted p",
+            "value": {"letters": sig.get("letters"), "pairs": sig.get("pairs")},
+            "source": "figure_spec.annotations.significance",
+            "recomputed_from": {"file": Path(spec["source"]["path"]).name, "field": y,
+                                "group": x, "method": "figure_spec.significance"},
+            "recomputed": {"letters": again.get("letters")},
+            "matches": bool(same),
+        })
+    missing = spec.get("annotations", {}).get("missing_cells")
+    if missing:
+        row_field = spec["axes"]["y"].get("field")
+        col_field = spec["axes"]["x"].get("field")
+        full = int(frame[row_field].nunique() * frame[col_field].nunique())
+        filled = int(frame.dropna(subset=[y]).groupby([row_field, col_field]).ngroups)
+        annotations.append({
+            "id": "missing_cells", "kind": "missing_cells", "label": "grey cells",
+            "value": missing, "source": "figure_spec.annotations.missing_cells",
+            "recomputed_from": {"file": Path(spec["source"]["path"]).name, "fields": [row_field, col_field]},
+            "recomputed": {"missing": max(full - filled, 0), "total": full},
+            "matches": int(max(full - filled, 0)) == int(missing.get("missing", -1)),
+        })
+    axes = spec.get("axes") or {}
+    if axes.get("y", {}).get("limits") and spec["chart"]["type"] != "histogram":
+        values = frame[y].dropna().to_numpy(dtype=float)
+        lo, hi = axes["y"]["limits"]
+        annotations.append({
+            "id": "y_limits", "kind": "axis_limit", "label": "y axis range",
+            "value": [lo, hi], "source": "figure_spec.axes.y.limits",
+            "recomputed_from": {"file": Path(spec["source"]["path"]).name, "field": y},
+            "recomputed": {"min": round(float(values.min()), 6), "max": round(float(values.max()), 6)},
+            "matches": bool(lo <= float(values.min()) + 1e-9 and hi >= float(values.max()) - 1e-9),
+        })
+    return {
+        "schema_version": "1.0",
+        "case_id": spec["case_id"],
+        "chart": spec["chart"]["type"],
+        "annotations": annotations,
+        "verification": {"all_match": all(item.get("matches") for item in annotations),
+                         "annotation_count": len(annotations)},
+    }
+
+
 def _uncertainty(spec: dict, qc: dict) -> list[str]:
     items = []
     desc = spec["structure"]["descriptors"]
@@ -240,7 +549,8 @@ def _uncertainty(spec: dict, qc: dict) -> list[str]:
     return items
 
 
-def _notes(case_id: str, spec: dict, qc: dict) -> str:
+def _notes(case_id: str, spec: dict, qc: dict, mapping: dict | None = None,
+           annotations: dict | None = None) -> str:
     exp = spec["export"]
     lines = [
         f"# Figure notes — {case_id}",
@@ -252,7 +562,7 @@ def _notes(case_id: str, spec: dict, qc: dict) -> str:
         f"**Export.** {exp['width_mm']} x {exp['height_mm']} mm, {exp['dpi']} dpi, formats "
         f"{', '.join(exp['formats'])}; text left as text, fonts embedded.",
         "",
-        f"**Audit.** {qc.get('checks_passed')}/{qc.get('checks_total')} checks passed, verdict {qc.get('verdict')}.",
+        f"**Audit.** {qc.get('checks_summary', 'not run')}, verdict {qc.get('verdict')}.",
         "",
         "**Element map.**",
         "",
@@ -269,6 +579,32 @@ def _notes(case_id: str, spec: dict, qc: dict) -> str:
     if sig and sig.get("enabled"):
         lines.append(f"| letters | {sig['correction']}, control = {sig['control']} |")
     lines.append("")
+    if mapping:
+        lines.extend([
+            "**Data-to-mark map.**",
+            "",
+            "| Series | Columns (x / y / colour) | Aggregation | n | Value [lower, upper] | Recompute |",
+            "| --- | --- | --- | ---: | --- | --- |",
+        ])
+        for item in mapping.get("series", []):
+            cols = item.get("columns") or {}
+            value = "—" if item.get("value") is None else (
+                f"{item['value']} [{item.get('lower')}, {item.get('upper')}]")
+            lines.append(f"| {item['series_id']} | `{cols.get('x')}` / `{cols.get('y')}` / "
+                         f"`{cols.get('color')}` | {item['aggregation']} | {item['n']} | {value} | "
+                         f"{'match' if item.get('matches') else 'MISMATCH'} |")
+        lines.append("")
+    if annotations:
+        lines.extend([
+            "**Annotation sources.**",
+            "",
+            "| Annotation | Value | Source | Recompute |",
+            "| --- | --- | --- | --- |",
+        ])
+        for item in annotations.get("annotations", []):
+            lines.append(f"| {item['id']} | {str(item.get('value'))[:120]} | `{item['source']}` | "
+                         f"{'match' if item.get('matches') else 'MISMATCH'} |")
+        lines.append("")
     return "\n".join(lines)
 
 

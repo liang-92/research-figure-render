@@ -8,20 +8,20 @@
 
 | # | 图型 | 选型条件（原文） | 覆盖 case | 夹具内容 | 路由 | QC（23 项） | PNG sha256 前 12 位 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | bar | `n_nominal == 1` 且 `cardinality <= 8` | `#cov_bar` | 1 个无序因子，4 水平，无重复 | bar | 17 过 0 失败 | 298f4f9ed8aa |
-| 2 | bar_error | `n_nominal == 1` 且 `has_replicates` 且 `cardinality <= 8` | `#cov_bar_error` | 1 因子，每水平 8 次重复 | bar_error | 18 过 0 失败 | 500dfdf05b87 |
-| 3 | hbar | `n_nominal == 1` 且水平数 > 8 | `#cov_hbar` | 9 水平，含一个负值 | hbar | 14 过 0 失败 | 49f6a671ccb2 |
-| 4 | grouped_bar | `n_nominal >= 2` 且 `cell_count <= 23` | `#cov_grouped` | 2 因子，6 个格子 | grouped_bar | 19 过 0 失败 | 38d96aabafef |
-| 5 | heatmap | `n_nominal >= 2` 且 `cell_count >= 24` | `#cov_heatmap` | 2 因子，24 个格子 | heatmap | 15 过 0 失败 | 22e9887dccb5 |
-| 6 | heatmap_time | `has_time` 且 `cardinality >= 7` 且 `n_time_levels >= 3` | `#cov_heatmap_time` | 7 处理 × 10 时点 | heatmap_time | 13 过 0 失败 | 28f24742e9d4 |
-| 7 | line | `has_time`，单测量 | `#cov_line` | 1 条时间序列，无分组 | line | 15 过 0 失败 | 9bc4ec90ccd5 |
-| 8 | multiline | `has_time` 且 `n_nominal >= 1` 且 `cardinality <= 6` | `#cov_multiline` | 3 组 × 5 时点 | multiline | 17 过 0 失败 | 51bf5c3a3828 |
-| 9 | scatter | `n_numeric == 2` | `#cov_scatter` | 两个连续量 | scatter | 13 过 0 失败 | 34842b05e359 |
-| 10 | scatter_colour | `n_numeric >= 3` 且 `n_rows >= 8` | `#cov_scatter_colour` | 两个连续量 + 第三个连续量作颜色 | scatter_colour | 13 过 0 失败 | f91cab1ca068 |
-| 11 | violin | `n_numeric >= 1` 且 `n_rows >= 20`，单组 | `#cov_violin` | 单测量 56 行，无分组 | violin | 15 过 0 失败 | 36c822d0e6a7 |
-| 12 | histogram | `n_numeric >= 1`，单测量兜底 | `#cov_histogram` | 单测量，Freedman–Diaconis 分箱 | histogram | 13 过 0 失败 | daca2f0acf26 |
+| 1 | bar | `n_nominal == 1` 且 `cardinality <= 8` | `#cov_bar` | 1 个无序因子，4 水平，无重复 | bar | 17 pass / 6 na / 0 fail | 298f4f9ed8aa |
+| 2 | bar_error | `n_nominal == 1` 且 `has_replicates` 且 `cardinality <= 8` | `#cov_bar_error` | 1 因子，每水平 8 次重复 | bar_error | 18 pass / 5 na / 0 fail | 500dfdf05b87 |
+| 3 | hbar | `n_nominal == 1` 且水平数 > 8 | `#cov_hbar` | 9 水平，含一个负值 | hbar | 14 pass / 9 na / 0 fail | 49f6a671ccb2 |
+| 4 | grouped_bar | `n_nominal >= 2` 且 `cell_count <= 23` | `#cov_grouped` | 2 因子，6 个格子 | grouped_bar | 19 pass / 4 na / 0 fail | 38d96aabafef |
+| 5 | heatmap | `n_nominal >= 2` 且 `cell_count >= 24` | `#cov_heatmap` | 2 因子，24 个格子 | heatmap | 15 pass / 8 na / 0 fail | 22e9887dccb5 |
+| 6 | heatmap_time | `has_time` 且 `cardinality >= 7` 且 `n_time_levels >= 3` | `#cov_heatmap_time` | 7 处理 × 10 时点 | heatmap_time | 13 pass / 10 na / 0 fail | 28f24742e9d4 |
+| 7 | line | `has_time`，单测量 | `#cov_line` | 1 条时间序列，无分组 | line | 15 pass / 8 na / 0 fail | 9bc4ec90ccd5 |
+| 8 | multiline | `has_time` 且 `n_nominal >= 1` 且 `cardinality <= 6` | `#cov_multiline` | 3 组 × 5 时点 | multiline | 17 pass / 6 na / 0 fail | 51bf5c3a3828 |
+| 9 | scatter | `n_numeric == 2` | `#cov_scatter` | 两个连续量 | scatter | 13 pass / 10 na / 0 fail | 34842b05e359 |
+| 10 | scatter_colour | `n_numeric >= 3` 且 `n_rows >= 8` | `#cov_scatter_colour` | 两个连续量 + 第三个连续量作颜色 | scatter_colour | 13 pass / 10 na / 0 fail | f91cab1ca068 |
+| 11 | violin | `n_numeric >= 1` 且 `n_rows >= 20`，单组 | `#cov_violin` | 单测量 56 行，无分组 | violin | 15 pass / 8 na / 0 fail | 36c822d0e6a7 |
+| 12 | histogram | `n_numeric >= 1`，单测量兜底 | `#cov_histogram` | 单测量，Freedman–Diaconis 分箱 | histogram | 13 pass / 10 na / 0 fail | daca2f0acf26 |
 
-12 行全部 `routed = true`（选型选中的就是预期图型）且 `checks_failed = []`。完整行（含全部 sha256、`size_mm`、`status`）在 `selftest/coverage_matrix.json#rows`。
+12 行全部 `routed = true`（选型选中的就是预期图型）且 `checks_failed = []`；`na` 是该图型不适用该项检查（无误差线、无显著性字母、单系列无图例等），不计入通过率分母。完整行（含全部 sha256、`size_mm`、`status`）在 `selftest/coverage_matrix.json#rows`。
 
 覆盖过程中真跑出来的缺陷（都在 `defect_log.md` 或 `CHANGELOG.md#0.1.1` 有记录，不是"补 case 时顺手写的"）：
 

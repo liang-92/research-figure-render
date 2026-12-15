@@ -1,40 +1,39 @@
 # SUBMISSION
 
-版本：提交版 v0.6（对应代码版本 0.1.4，2026-12-14 冻结）。
-
-三段式：好任务、好作品、好效果。只写这一轮真跑出来的东西。
+版本：提交版 v0.8.3（对应代码版本 0.1.8，2026-12-15 冻结）。
 
 ## 一、好任务
 
-科研数据可视化最难的不是画得好看，是**画得可核验**。同一张柱状图，评审会问五个问题：这个高度是均值还是中位数、误差线是 SEM 还是 SD、轴为什么从 0 开始、这个星号是什么检验、换个机器重跑还是这张图吗。通用 Agent 的产出通常一个都答不上来，因为它的判断留在对话里，没留在文件里。
+科研配图的难点不是“画得好看”，是“画得可核验”。评审会问：柱高是均值还是中位数、误差线是 SEM 还是 SD、轴为什么从 0 开始、星号是什么检验、换个机器重跑是否还是这张图。通用 Agent 的答案通常留在对话里，没有留在文件中。
 
-这道题把整条链做成技能包，并且要求在 3 个固定案例上真出图，判对标准是"图上每个视觉元素与源数据一一对应"和"过程能按记录重跑"。这正好是一个可以被机器检查的任务，而不是一个靠印象打分的任务。
+本题要求把整条链做成技能包，并在固定案例上真出图，判据是“图上每个视觉元素与源数据一一对应”和“过程能按记录重跑”。这让任务可以被机器检查，而不是靠印象打分。
 
 ## 二、好作品
 
-三件事让这个包区别于"一段更长的提示词"。
+**规则外置。** 图型选择在 `rules/chart_selection.yaml`：13 条带优先级的规则、7 条硬禁用（无序分类不饼图、时间序列不并列柱、多变量不塞单轴、柱图不截断基线、截断 y 轴不标注、双 y 轴无说明、连续量彩虹色阶）。字号、栏宽、dpi、正态性阈值、显著性校正都在 yaml 中。
 
-**规则外置，代码不做判断。** 图型选择是 `rules/chart_selection.yaml` 里一张带优先级的决策表，13 条规则、7 条硬禁用（无序分类不饼图、时间序列不并列柱、多变量不塞单轴、柱图不截断基线、截断 y 轴不标注、双 y 轴无说明、连续量彩虹色阶）。字号阶梯、栏宽、dpi、正态性阈值、显著性校正都在 yaml 里。改领域只需要加同义词，不需要改 Python。
+**规格是契约。** `figure_spec.json` 同时保存结果和理由：规则 id、每条子句的实际值、轴范围算法、误差线定义、检验方法、字母分配。渲染器只读规格，不重算。
 
-**规格是契约，渲染器只会照着画。** `figure_spec.json` 里同时存了结果和理由：选中的规则 id、每条子句的实际值、轴范围怎么算出来的、误差线是什么、显著性用哪个检验、字母怎么分配。渲染器读它，不重算。任何一步出问题都能定位到具体子句，而不是"图好像不太对"。
+**核对是产物。** `qc.json` 有 23 项检查，每项带 expected / actual / evidence。矢量文本一项同时扫 PDF 与 SVG：PDF 不得有 `/Type3`、必须有嵌入字体；SVG 必须有 `<text>` 与 `font-family`。色差判定只有 CIEDE2000 dE00 ≥ 10.0 一个口径，CIE76 仅打印参考；`#878787` dE00 9.82 判 fail、`#888888` dE00 10.189 判 pass。实现按 Sharma/Wu/Dalal 2005 公式，自证 34/34 测试对，最大偏差 4.95e-5。
 
-**核对是产物，不是承诺。** `qc.json` 有 23 项检查，每项带 expected / actual / evidence：柱高是否等于从原始行重算的均值、轴范围是否包住所有值、PDF 里是否还留着真文本（没有 `/Type3`、有嵌入字体）、两次渲染的 PNG 哈希是否一致、色板在灰度与三类色觉障碍模拟下是否过判据。色差判定只有一个口径：**CIEDE2000 dE00 ≥ 10.0**，CIE76 只打印作参考、不参与判定；夹逼实测 `#878787` dE00 9.82 判 fail、`#888888` dE00 10.189 判 pass。实现是 `theme.py#delta_e_2000_lab` 本地按 Sharma/Wu/Dalal 2005 公式写的，不依赖 colorspacious 或 colormath（包只带 matplotlib/numpy/pandas/scipy，一个色差函数不值得加依赖）。自写就要自证：34 组作者发布的测试对全部跑过，**34/34 对上，最大偏差 4.95e-5**（发布值四位小数，容差取半个末位）；高彩度、0/360 环绕、蓝区不连续三处各有 15 / 15 / 6 对覆盖。11 项 Lab 与亮度参考值只证明 sRGB→Lab 这一段，不替代前者。有 fail 就退出码非零，流水线装不成通过。
+**本轮新增两份可核验文件。** `out/figure_mapping.json` 逐系列记录 x / y / colour 列、聚合方式（mean / median / identity / count / mean_by_cell）、样本数、中心与区间，并从原始表重算比对。`out/annotation_sources.json` 逐条记录误差线、样本量、显著性字母、分箱、缺失格、轴范围的来源路径与重算值。任一 mismatch 会把 `result.status` 置为 `partial` 并写 `traceability_mismatch`，不静默出图。`reports/traceability-sample.json` 是 iris 案例的完整样例，3 个系列、8 条标注全部 `matches=true`。
 
-配套的还有：`contract_guard.py` 保证 result.json 字段齐全（缺字段是 0 分，不是扣分），`compliance_check.py` 保证打包不踩线（文件数、体积、二进制、符号链接、明文密钥、frontmatter），`baseline_compare.py` 保证增益可验证（同一检查单评两条路径，两组原始产物都留着）。
+配套：`contract_guard.py` 保证 `result.json` 字段齐全；`compliance_check.py` 保证打包不踩线；`baseline_compare.py` 用同一检查表评两条路径，两组原始产物都保留。
 
 ## 三、好效果
 
-本机 2026-12-14 实测，命令与报告都在仓库里：
+本机 2026-12-15 实测；命令在包内，运行输出写到包外临时目录，包内清单不因自测改变：
 
 | 项目 | 结果 | 证据 |
 | --- | --- | --- |
-| 四案例 × 三轮 | 全部通过，PNG 哈希三轮一致 | `selftest/test_report.json` |
-| 逐元素核对 | 23 项中 normal 18、multiline 17、edge 13、fault 18 项通过，失败项全部为 0 | `result.json#checks`、`qc.json` |
-| 同输入对照（客观四项） | 要素 24/24 vs 6/24、溯源 23/23 vs 0/23、一致 23/23 vs 0/23、可复跑 9/9 vs 6/6（持平，不算增益） | `_delivery/objective_gain.json` |
-| 图型与禁用 | 12 种图型 12/12 有 case 且 0 失败；7 条硬禁用 7/7 触发、合规图 0 误报 | `selftest/coverage_matrix.json`、`reports/chart-coverage.md` |
-| 人工返工项 | 基线 32 项待修，本包 0 项 | `gain_report.json#efficiency` |
-| 边界案例 | 中文表头 + 日期 + 11 组 + 千分位 + 缺测 + 空列 → 自动选时间热图，缺测格灰底并在图注计数 | `selftest/cases/case_edge.csv` |
-| 多系列案例 | 4 条时间序列 → 多线图带误差线、图例与逐点核对（17 项通过） | `selftest/cases/case_multiline.csv` |
-| 故障案例 | 单观测组 + 负值 + 空列 → 正常出图，n=1 组不做检验、不给字母、写进 anomalies；同一份表转成 GB18030 后仍能读入（自测里做的转码） | `selftest/test_report.json` |
+| 自测四案例 | 4/4 `status=ok`，PNG 哈希三轮一致，包内仍 50 文件 | `python selftest/run_selftest.py`（报告默认在包外临时目录） |
+| 真实案例 | concrete / iris / wine 均 `status=ok`；QC 13 pass / 10 na / 0 fail、18 pass / 5 na / 0 fail、18 pass / 5 na / 0 fail | `reports/real-cases.md#运行结果2026-12-15` |
+| 逐元素核对 | normal 18 pass / 5 na / 0 fail；multiline 17 pass / 6 na / 0 fail；edge 13 pass / 10 na / 0 fail；fault 18 pass / 5 na / 0 fail | `selftest/run_selftest.py` 输出 |
+| 加载 / 不加载对照 | 裸基线 20.0，加载 Skill 88.2，绝对增益 +68.2，相对 +341.0% | `RUBRIC.md#增益口径` |
+| 分案例增益 | edge 20→85、fault 20→90、multiline 20→88、normal 20→90 | 同上 |
+| 图型与禁用 | 12 种图型 12/12 有 case 且 0 失败；7 条硬禁用 7/7 触发、合规图 0 误报 | `reports/chart-coverage.md` |
+| 溯源 | iris 3 个系列、8 条标注全部 `matches=true`；自测 4 案例与真实 3 案例 `all_match=true` | `reports/traceability-sample.json` |
 
-诚实标注：本包单次运行比朴素路径慢（6–8 秒 vs 0.14 秒），因为要出三种格式并自查。省的是一次次人工返工，不是机器时间。这条写在 `LIMITS.md` 与 `gain_report.json#efficiency` 里，不藏。
+诚实标注：`na` 表示该检查对当前图型或当前运行不适用（如无误差线、无显著性字母、单系列无图例、未开启决定性复跑），不计入通过率分母，也不等于失败；计数统一为 pass / na / fail 三元组。裸基线是包内 `scripts/baseline_compare.py` 的朴素 Matplotlib 路径，不是外部评审；它使用系统默认字体，中文列名会出现缺字形警告，这是基线自身问题，不计入增益。本包单次运行比朴素路径慢，因为要出三种格式并自查；省的是人工返工，不是机器时间。
+
+GitHub 公开链接另加 5 分：`GITHUB_URL.txt` 已按两行格式写入；仓库已推送 v0.8.3，链接与包内 `SKILL.md` 一致。

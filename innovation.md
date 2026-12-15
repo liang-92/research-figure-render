@@ -16,7 +16,7 @@
 
 **本包的做法。** `qc.py` 的 23 项检查直接从原始表重算并比对：柱高对 `mean`/`median` 逐柱回算（容差 1e-6 相对误差）、轴范围是否包含极值、误差线是否 `lower ≤ centre ≤ upper`、显著性 p 值与字母用同一检验与 BH 校正重跑一遍、色标两端是否等于数据极值、PDF 字节里是否残留 `/Type3`、两次独立渲染的 PNG 哈希是否相同。每项写 expected / actual / evidence / severity，fail 即退出码非零。
 
-**证据位置。** `scripts/qc.py`（23 个 `_check` 调用）、`out_*/work/qc.json`、`scripts/render_figure.py:_render_bar` 用 `spec.summary` 而非重新 groupby（渲染器无权重算，才能被核对）、`selftest/test_report.json` 的 `png_sha256` 三轮一致。
+**证据位置。** `scripts/qc.py`（23 个 `_check` 调用）、`out_*/work/qc.json`、`scripts/render_figure.py:_render_bar` 用 `spec.summary` 而非重新 groupby（渲染器无权重算，才能被核对）、`selftest/run_selftest.py` 报告中的 `png_sha256` 三轮一致（报告默认写到包外临时目录）。
 
 ## 3. 色彩可用性从"挑个好看的配色"变成可计算的阈值
 

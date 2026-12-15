@@ -35,16 +35,16 @@ description: 把原始数据表变成可投稿图件：按数据结构选图型�
 2. 一条命令跑完整链：
    `python scripts/run_case.py --case case.json --task task.md --data data.csv --outdir out/`
    它会依次调用下面三轮，任一环失败即停并写 partial 结果。
-3. 生成规格：`python scripts/figure_spec.py --data data.csv --case-id c1 --out work/figure_spec.json`
+3. 生成规格：`python scripts/figure_spec.py --data data.csv --case-id c1 --out out/work/figure_spec.json`
    读表 → 归一表头与单位 → 推断类型 → 分配角色（x/y/分组/分面）→ 按 `rules/chart_selection.yaml` 决策表选图型 → 算分组统计与显著性 → 写规格。规格里带完整决策轨迹。
-4. 渲染：`python scripts/render_figure.py --spec work/figure_spec.json --data data.csv --outdir figures/`
+4. 渲染：`python scripts/render_figure.py --spec out/work/figure_spec.json --data data.csv --outdir out/figures/`
    只读规格里的数字与映射，不重算、不改轴、不加标注。输出 PDF + SVG + 300 dpi PNG。
-5. 核对：`python scripts/qc.py --spec work/figure_spec.json --data data.csv --figure figures/c1_bar_error.png --out work/qc.json --determinism`
-   23 项检查逐元素比对源数据；有 fail 就退出码非零。
-6. 写图注：`out/figure_notes.md`，由规格自动生成，含 n、误差线定义、检验方法、导出规格。
+5. 核对：`python scripts/qc.py --spec out/work/figure_spec.json --data data.csv --figure out/figures/c1_bar_error.png --out out/work/qc.json --determinism`
+   23 项检查逐元素比对源数据，矢量文本一项同时扫 PDF 与 SVG；有 fail 就退出码非零。
+6. 写图注与溯源：`out/figure_notes.md` 由规格自动生成，含 n、误差线定义、检验方法、导出规格，并附数据到图形的映射表与标注来源表。
 7. 校验结果：`python scripts/contract_guard.py --case case.json --result out/result.json --out out/guard_report.json`
 8. 打包自检：`python scripts/compliance_check.py --root . --out compliance.json`
-9. 交前跑一遍：`python selftest/run_selftest.py` 与 `python scripts/baseline_compare.py`，两份报告一起交。
+9. 交前跑一遍：`python selftest/run_selftest.py --out "%TEMP%/a-selftest/report.json"` 与 `python scripts/baseline_compare.py --cases selftest/cases --out "%TEMP%/a-gain/gain_report.json" --workdir "%TEMP%/a-gain/work"`，两份报告一起交；不要把运行目录写进包内。
 
 ## 输出
 
@@ -52,9 +52,11 @@ description: 把原始数据表变成可投稿图件：按数据结构选图型�
 | --- | --- |
 | `figure_spec.json` | 图型、编码映射、坐标轴与范围、图例、标注、导出规格、选型决策轨迹 |
 | `figures/*.pdf` `*.svg` `*.png` | 矢量 + 300 dpi 位图，物理尺寸按栏宽，文字保留为文本并嵌入字体 |
-| `qc.json` | 23 项逐元素核对结果与证据 |
-| `figure_notes.md` | 图注 + 元素映射表 |
-| `result.json` | case_id、图件路径、核对结论、异常与不确定性、可复跑命令 |
+| `qc.json` | 23 项逐元素核对结果与证据；`vector_text` 同时检查 PDF 与 SVG 是否保留文本 |
+| `figure_mapping.json` | 每个系列的 x / y / colour 列、聚合方式、n、中心与区间，附原始表重算值 |
+| `annotation_sources.json` | 误差线、样本量、显著性、分箱、缺失格、轴范围的逐条来源与重算值 |
+| `figure_notes.md` | 图注 + 元素映射表 + 标注来源表 |
+| `result.json` | case_id、status、sources、uncertainty、change_records、图件路径、核对结论、异常与可复跑命令 |
 | `guard_report.json` | result.json 与 output_contract 的逐字段比对 |
 
 ## 判据
@@ -62,6 +64,9 @@ description: 把原始数据表变成可投稿图件：按数据结构选图型�
 - 色差只用一个口径：**CIEDE2000 dE00，阈值 10.0**（`rules/export_spec.yaml#legibility.min_cvd_delta_e_2000`）。CIE76 只打印作参考，不参与判定。灰阶另有一条：相邻灰阶的相对亮度差 ≥ 0.08。
 - 该 CIEDE2000 是本地实现（`theme.py#delta_e_2000_lab`），正确性以 Sharma/Wu/Dalal 2005 的 34 组测试对为准：`selftest/run_colour_audit.py` 跑出 34/34，最大偏差 4.95e-5；11 项 Lab/亮度参考值只覆盖 sRGB→Lab 一段。
 - 12 种图型与 7 条硬禁用的逐条原文、触发变异、覆盖 case 见 `reports/chart-coverage.md`。
+- 文字不转曲：`pdf.fonttype=42`、`svg.fonttype=none`；QC 的 `vector_text` 同时要求 PDF 无 `/Type3`、有嵌入字体，SVG 有 `<text>` 与 `font-family`。
+- `figure_mapping.json` 与 `annotation_sources.json` 的 `verification.all_match` 必须为 `true`；任一 mismatch 会把 `result.status` 置为 `partial` 并写 `traceability_mismatch`，不允许静默出图。
+- `reports/traceability-sample.json` 是 iris 案例的完整运行样例，可直接与 `figure_spec.json`、`data.csv` 对照复算。
 - 真实案例的字段名与单位清单见 `reports/real-cases.md`；字段名对不上，选型规则会整体失效。
 
 ## 失败与降级

@@ -39,9 +39,9 @@ research-figure-render/
 ├── references/                   # 图型选择、导出规格、字段约定三份说明
 ├── examples/                     # 一组最小调用示例（标明是示例）
 └── selftest/
-    ├── run_selftest.py           # 三案例 × 三轮
-    ├── test_report.json          # 本次实测结果
-    └── cases/                    # normal / edge / fault 三份夹具
+    ├── run_selftest.py           # 四案例 × 三轮
+    ├── SELFTEST.md               # 包外报告与包内清单断言说明
+    └── cases/                    # normal / multiline / edge / fault 四份夹具
 ```
 
 ## 快速开始
@@ -54,20 +54,19 @@ cat out/result.json          # figure / checks / anomalies / reproduce
 单步执行也支持：
 
 ```bash
-python scripts/figure_spec.py --data data.csv --case-id c1 --out work/figure_spec.json
-python scripts/render_figure.py --spec work/figure_spec.json --data data.csv --outdir figures/
-python scripts/qc.py --spec work/figure_spec.json --data data.csv \
-    --figure figures/c1_bar_error.png --out work/qc.json --determinism --strict
+python scripts/figure_spec.py --data data.csv --case-id c1 --out out/work/figure_spec.json
+python scripts/render_figure.py --spec out/work/figure_spec.json --data data.csv --outdir out/figures/
+python scripts/qc.py --spec out/work/figure_spec.json --data data.csv \
+    --figure out/figures/c1_bar_error.png --out out/work/qc.json --determinism --strict
 ```
 
 ## 实测结果（本机，2026-12-14）
 
 | 项目 | 结果 | 证据 |
 | --- | --- | --- |
-| 自测 | 4 案例 × 3 轮全部通过，PNG 哈希三轮一致 | `selftest/test_report.json` |
+| 自测 | 4 案例 × 3 轮全部通过，PNG 哈希三轮一致，包内仍 50 文件 | `python selftest/run_selftest.py`（报告默认写到包外临时目录） |
 | 逐元素核对 | normal 18、multiline 17、edge 13、fault 18 项通过，`checks_failed` 全为 0 | `result.json#checks` |
-| 同输入对照（客观四项） | 要素 24/24 vs 6/24、溯源 23/23 vs 0/23、一致 23/23 vs 0/23、可复跑 9/9 vs 6/6（持平，不算增益） | `_delivery/objective_gain.json` |
-| 主观四项（辅助） | 基线 1.75 / 本包 5.00，标注"自评，不作增益主证据" | `_delivery/external_scores.json` |
+| 同输入对照（逐项） | `gain_report.json#cases[].baseline.items` 与 `.skill.items` 是十项布尔，可直接逐项复算；不写手工汇总的四项计数 | `gain_report.json`；复跑 `python scripts/baseline_compare.py --cases selftest/cases --out "%TEMP%/a-gain/gain_report.json" --workdir "%TEMP%/a-gain/work"` |
 | 图型覆盖 | 12 种图型 12/12 有 case 且 QC pass | `selftest/coverage_matrix.json` |
 | 硬禁用 | 7 条各触发 1 次，诚实规格 0 误报 | `selftest/prohibitions_report.json` |
 | 打包合规 | 见 `compliance.json`，P0/P1 清零才提交 | `compliance.json` |

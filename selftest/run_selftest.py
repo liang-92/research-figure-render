@@ -1,10 +1,13 @@
-"""Self-test: three mock cases, three runs each, everything checked.
+"""Self-test: four mock cases, three runs each, everything checked.
 
 The point is not "it ran once on my laptop". It is that the same inputs give the
 same bytes three times in a row, that the audit passes on every case, and that a
 broken table fails in a controlled way instead of producing a pretty lie.
 
-    python selftest/run_selftest.py --out selftest/test_report.json
+    python selftest/run_selftest.py --out "%TEMP%/a-selftest/report.json"
+
+The report path defaults to a fresh directory outside the package; writing it
+inside the package makes the package-check fail by design.
 """
 
 from __future__ import annotations
@@ -12,12 +15,15 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
+
+sys.dont_write_bytecode = True
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "scripts"
@@ -40,7 +46,9 @@ RUNS = 3
 
 def run_cmd(cmd: list[str]) -> tuple[int, str, str, float]:
     t0 = time.time()
-    proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    env = dict(os.environ)
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
     return proc.returncode, proc.stdout.strip(), proc.stderr.strip(), round(time.time() - t0, 3)
 
 
@@ -64,7 +72,7 @@ def one_run(data: Path, case_id: str, work: Path, expect: str) -> dict:
         return {"ok": False, "steps": steps, "fails": fails, "stderr_present": bool(err)}
     png = next(iter(sorted(figs.glob("*.png"))), None)
     code, out, err, secs = run_cmd([sys.executable, str(SCRIPTS / "qc.py"), "--spec", str(spec), "--data", str(data),
-                                    "--figure", str(png), "--out", str(qc), "--strict"])
+                                    "--figure", str(png), "--out", str(qc), "--determinism", "--strict"])
     steps["qc"] = {"code": code, "seconds": secs}
     report = json.loads(qc.read_text(encoding="utf-8")) if qc.exists() else {}
     steps["qc"]["checks_failed"] = report.get("checks_failed", [])
@@ -76,6 +84,9 @@ def one_run(data: Path, case_id: str, work: Path, expect: str) -> dict:
         "chart_matches_expectation": chart == expect,
         "qc_pass_rate": report.get("pass_rate"),
         "qc_checks": report.get("checks_total"),
+        "qc_checks_passed": report.get("checks_passed"),
+        "qc_checks_na": report.get("checks_na"),
+        "qc_checks_summary": report.get("checks_summary"),
         "png_sha256": hashlib.sha256(png.read_bytes()).hexdigest()[:32] if png else None,
         "png_bytes": png.stat().st_size if png else None,
         "warnings": steps["render"]["warnings"],
@@ -84,14 +95,36 @@ def one_run(data: Path, case_id: str, work: Path, expect: str) -> dict:
     }
 
 
+def check_task_profile() -> dict:
+    """The runtime contract mentions Office/slide/diagram; that must not select
+    the 200 dpi slide profile. An explicit profile statement still must."""
+    from run_case import _flags_from_task
+    incidental = _flags_from_task("Editable Office/slide/diagram outputs are allowed.")
+    explicit = _flags_from_task("profile: slide")
+    explicit_column = _flags_from_task("请按双栏排版导出")
+    return {
+        "incidental_profile": incidental["profile"],
+        "explicit_slide": explicit["profile"],
+        "explicit_double_column": explicit_column["profile"],
+        "pass": (incidental["profile"] is None and explicit["profile"] == "slide"
+                 and explicit_column["profile"] == "double_column"),
+    }
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--out", default=str(ROOT / "selftest" / "test_report.json"))
+    ap.add_argument("--out", default=None,
+                    help="report path; defaults to a fresh directory outside the package")
     ap.add_argument("--runs", type=int, default=RUNS)
     args = ap.parse_args(argv)
     if not CASES.exists():
         print(json.dumps({"ok": False, "error": f"cases not found: {CASES}"}))
         return 2
+
+    out_path = Path(args.out) if args.out else Path(
+        tempfile.mkdtemp(prefix="bohrium-a-selftest-")) / "test_report.json"
+    before_files = [path for path in ROOT.rglob("*") if path.is_file()]
+    before = {"files": len(before_files), "bytes": sum(path.stat().st_size for path in before_files)}
 
     results = []
     for meta in CASES_META:
@@ -139,18 +172,32 @@ def main(argv=None) -> int:
         branches[name] = {"report": str(script.relative_to(ROOT)).replace("\\", "/"),
                           "ok": bool(payload.get("ok")), key: payload.get(key),
                           "present": bool(payload)}
+    after_files = [path for path in ROOT.rglob("*") if path.is_file()]
+    after = {"files": len(after_files), "bytes": sum(path.stat().st_size for path in after_files)}
+    task_profile = check_task_profile()
+    out_inside = out_path.resolve().is_relative_to(ROOT.resolve())
+    package_unchanged = before == after and after["files"] == 50 and not out_inside
     report = {
         "generated_by": "selftest/run_selftest.py",
         "python": sys.version.split()[0],
+        "package": {"before": before, "after": after, "unchanged": package_unchanged,
+                    "report_inside_package": out_inside,
+                    "note": "report must live outside the package; 50 files is the frozen count"},
         "summary": summary,
         "branches": branches,
+        "task_profile": task_profile,
         "results": results,
         "verdict": "pass" if (summary["cases_ok"] == summary["cases"] and
                               summary["deterministic_cases"] == summary["cases"] and
-                              all(b["ok"] for b in branches.values())) else "fail",
+                              all(b["ok"] for b in branches.values()) and task_profile["pass"]
+                              and package_unchanged) else "fail",
     }
-    write_json(Path(args.out), report)
-    print(json.dumps({"ok": report["verdict"] == "pass", "summary": summary, "out": args.out}, ensure_ascii=False))
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    write_json(out_path, report)
+    print(json.dumps({"ok": report["verdict"] == "pass", "summary": summary,
+                      "package_unchanged": package_unchanged, "task_profile": task_profile["pass"],
+                      "files": after["files"], "bytes": after["bytes"], "out": str(out_path)},
+                     ensure_ascii=False))
     return 0 if report["verdict"] == "pass" else 1
 
 

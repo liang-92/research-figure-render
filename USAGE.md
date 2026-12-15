@@ -39,7 +39,7 @@ python scripts/run_case.py \
   "case_id": "case_normal",
   "status": "ok",
   "figure": {"vector": ["...pdf", "...svg"], "raster": "...png", "dpi": 300, "size_mm": [89, 60]},
-  "checks": {"qc": "...qc.json", "charts": null, "checks_total": 23, "checks_passed": 18, "verdict": "pass"},
+  "checks": {"qc": "...qc.json", "charts": null, "checks_total": 23, "checks_passed": 18, "checks_na": 5, "checks_failed": [], "checks_summary": "18 pass / 5 na / 0 fail", "verdict": "pass"},
   "anomalies": [],
   "uncertainty": [],
   "reproduce": "python scripts/run_case.py --data ... --outdir ..."
@@ -53,7 +53,7 @@ python scripts/run_case.py \
 ### 2.1 生成规格
 
 ```bash
-python scripts/figure_spec.py --data data.csv --case-id c1 --out work/figure_spec.json \
+python scripts/figure_spec.py --data data.csv --case-id c1 --out out/work/figure_spec.json \
     [--profile single_column|one_half_column|double_column|slide] [--part-of-whole] [--log-y] [--rules rules/]
 ```
 
@@ -74,7 +74,7 @@ python scripts/figure_spec.py --data data.csv --case-id c1 --out work/figure_spe
 ### 2.2 渲染
 
 ```bash
-python scripts/render_figure.py --spec work/figure_spec.json --data data.csv --outdir figures/
+python scripts/render_figure.py --spec out/work/figure_spec.json --data data.csv --outdir out/figures/
 ```
 
 只读规格。图型不在支持列表里会抛 `unsupported chart type`，不会静默画成别的。
@@ -84,8 +84,8 @@ python scripts/render_figure.py --spec work/figure_spec.json --data data.csv --o
 ### 2.3 核对
 
 ```bash
-python scripts/qc.py --spec work/figure_spec.json --data data.csv \
-    --figure figures/c1_bar_error.png --out work/qc.json [--determinism] [--strict]
+python scripts/qc.py --spec out/work/figure_spec.json --data data.csv \
+    --figure out/figures/c1_bar_error.png --out out/work/qc.json [--determinism] [--strict]
 ```
 
 `--determinism` 会在临时目录里重渲染两次比对哈希，慢约一倍，交前必跑。`--strict` 让 fail 变成退出码 1。
@@ -109,11 +109,11 @@ python scripts/compliance_check.py --root . --out compliance.json --strict
 ## 3. 自测与对照
 
 ```bash
-python selftest/run_selftest.py --runs 3            # 三案例 × 三轮，出 test_report.json
-python scripts/baseline_compare.py --workdir work/baseline_compare --out work/gain_report.json
+python selftest/run_selftest.py --runs 3 --out "%TEMP%/a-selftest/report.json"   # 四案例 × 三轮，报告在包外
+python scripts/baseline_compare.py --workdir "%TEMP%/a-gain/work" --out "%TEMP%/a-gain/gain_report.json"
 ```
 
-`baseline_compare` 用同一份表、同一份权重检查单分别评朴素路径与本包路径，两组原始产物都留在 `work/baseline_compare/` 下，可逐张打开比对。
+`baseline_compare` 用同一份表、同一份权重检查单分别评朴素路径与本包路径；两组原始产物都写在包外临时目录，可逐张打开比对。自测与对照都不向包内写 `_t/` 或 `work/`。
 
 ## 4. 换成自己的规则
 
