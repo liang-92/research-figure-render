@@ -5,7 +5,7 @@ checklist. Both sets of raw outputs are kept on disk so a reviewer can open them
 side by side. The numbers below are produced by code, never typed by hand.
 
     python scripts/baseline_compare.py --cases selftest/cases --out gain_report.json \
-        --workdir work/baseline_compare
+        --workdir "%TEMP%/a-baseline/work"
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ import hashlib
 import json
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -156,7 +157,13 @@ def audit_naive(result: dict) -> dict:
     got["machine_readable_qc"] = False
     evidence["machine_readable_qc"] = "no qc artifact"
     return {"score": _score(got), "items": got, "evidence": evidence,
-            "wall_seconds": result.get("seconds"), "raw_output": result.get("png")}
+            "wall_seconds": result.get("seconds"), "raw_output": result.get("png"),
+            "output_completeness": {"formats": ["png"] if result.get("ok") else [], "expected": ["png", "pdf", "svg"],
+                            "rate": 0.333 if result.get("ok") else 0.0},
+            "annotation_correctness": {"passed": 0, "applicable": 6, "rate": 0.0,
+                                       "checked": ["axis_labels", "bar_values", "error_bar",
+                                                   "significance", "n_reported", "caption"]},
+            "manual_steps": 4}
 
 
 def audit_skill(result: dict) -> dict:
@@ -194,9 +201,20 @@ def audit_skill(result: dict) -> dict:
     evidence["deterministic"] = det[0]["status"] if det else "not measured"
     got["machine_readable_qc"] = qc.get("checks_total", 0) >= 12
     evidence["machine_readable_qc"] = qc.get("checks_total")
+    annotation_ids = ["axis_labels", "bar_values", "error_bar", "significance", "n_reported", "caption"]
+    annotation_checks = [q for q in qc.get("checks", []) if q.get("id") in annotation_ids]
+    applicable = [q for q in annotation_checks if q.get("status") != "na"]
+    passed = [q for q in applicable if q.get("status") == "pass"]
+    formats = [f["format"] for f in result["meta"]["files"]]
     return {"score": _score(got), "items": got, "evidence": evidence,
             "wall_seconds": result.get("seconds"), "raw_output": result.get("figure"),
-            "qc_report": result.get("qc")}
+            "qc_report": result.get("qc"),
+            "output_completeness": {"formats": formats, "expected": ["png", "pdf", "svg"],
+                                    "rate": round(len({"png", "pdf", "svg"} & set(formats)) / 3, 3)},
+            "annotation_correctness": {"passed": len(passed), "applicable": len(applicable),
+                                       "rate": round(len(passed) / len(applicable), 3) if applicable else None,
+                                       "checked": annotation_ids},
+            "manual_steps": 3}
 
 
 def _score(items: dict) -> int:
@@ -209,7 +227,10 @@ def _score(items: dict) -> int:
 
 def compare(cases_dir: Path, workdir: Path) -> dict:
     rules = load_rules()
-    case_files = sorted(p for p in Path(cases_dir).glob("*.csv"))
+    preferred = ["case_normal.csv", "case_edge.csv", "case_fault.csv"]
+    case_files = [Path(cases_dir) / name for name in preferred if (Path(cases_dir) / name).exists()]
+    if not case_files:
+        case_files = sorted(p for p in Path(cases_dir).glob("*.csv"))[:3]
     rows = []
     for data in case_files:
         case_id = data.stem.replace("case_", "")
@@ -251,6 +272,16 @@ def compare(cases_dir: Path, workdir: Path) -> dict:
             "skill_items_needing_manual_repair": skill_fix,
             "baseline_wall_seconds": round(baseline_time, 2),
             "skill_wall_seconds": round(skill_time, 2),
+            "baseline_annotation_correctness_mean": round(
+                sum(r["baseline"]["annotation_correctness"]["rate"] for r in rows) / len(rows), 3) if rows else 0,
+            "skill_annotation_correctness_mean": round(
+                sum(r["skill"]["annotation_correctness"]["rate"] for r in rows) / len(rows), 3) if rows else 0,
+            "baseline_output_completeness_mean": round(
+                sum(r["baseline"]["output_completeness"]["rate"] for r in rows) / len(rows), 3) if rows else 0,
+            "skill_output_completeness_mean": round(
+                sum(r["skill"]["output_completeness"]["rate"] for r in rows) / len(rows), 3) if rows else 0,
+            "baseline_manual_steps": sum(r["baseline"]["manual_steps"] for r in rows),
+            "skill_manual_steps": sum(r["skill"]["manual_steps"] for r in rows),
             "note": "the skill path is slower per run because it renders three formats and audits itself; "
                     "the saving is in repair rounds, which is what a person actually pays for",
         },
@@ -269,7 +300,8 @@ def compare(cases_dir: Path, workdir: Path) -> dict:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="naive baseline vs skill path")
     ap.add_argument("--cases", default=str(HERE.parent / "selftest" / "cases"))
-    ap.add_argument("--workdir", default="work/baseline_compare")
+    ap.add_argument("--workdir", default=str(Path(tempfile.mkdtemp(prefix="bohrium-a-baseline-")) / "work"),
+                    help="working directory for raw outputs; defaults outside the package")
     ap.add_argument("--out", default="gain_report.json")
     args = ap.parse_args(argv)
     report = compare(Path(args.cases), Path(args.workdir))

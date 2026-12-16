@@ -37,10 +37,9 @@ research-figure-render/
 │   ├── field_conventions.yaml    # 列名同义词、单位正则、类型推断阈值
 │   └── analysis.yaml             # 正态性/方差/离散度/显著性/对数轴阈值
 ├── references/                   # 图型选择、导出规格、字段约定三份说明
-├── examples/                     # 一组最小调用示例（标明是示例）
+├── examples/                     # example_case.json / example_case.csv 与说明
 └── selftest/
-    ├── run_selftest.py           # 四案例 × 三轮
-    ├── SELFTEST.md               # 包外报告与包内清单断言说明
+    ├── run_selftest.py           # 四案例 × 三轮（说明见本文件「自测」节）
     └── cases/                    # normal / multiline / edge / fault 四份夹具
 ```
 
@@ -49,6 +48,12 @@ research-figure-render/
 ```bash
 python scripts/run_case.py --data selftest/cases/case_normal.csv --outdir out/
 cat out/result.json          # figure / checks / anomalies / reproduce
+```
+
+最小示例（含 `output_contract` 的 case JSON）：
+
+```bash
+python scripts/run_case.py --case examples/example_case.json --outdir /tmp/demo-case
 ```
 
 单步执行也支持：
@@ -60,16 +65,39 @@ python scripts/qc.py --spec out/work/figure_spec.json --data data.csv \
     --figure out/figures/c1_bar_error.png --out out/work/qc.json --determinism --strict
 ```
 
+## 自测
+
+自测报告默认写到包外临时目录，不写进提交包。运行前后会统计包内文件数与总字节，要求仍为 50 个文件且字节不变；不一致时 `verdict=fail`。
+
+Windows PowerShell：
+
+```powershell
+python selftest/run_selftest.py --out "$env:TEMP\a-selftest\report.json"
+```
+
+POSIX：
+
+```bash
+python selftest/run_selftest.py --out "${TMPDIR:-/tmp}/a-selftest/report.json"
+```
+
+如果显式把 `--out` 指到包内，自测会检测到 `report_inside_package=true` 并判 fail，这是预期行为。
+
+自测覆盖 four cases × three runs：normal、multiline、edge、fault。每个案例检查 `status=ok`、图型与预期一致、QC 无失败项、三次 PNG 哈希一致；另读取 `coverage_matrix.json`（12/12 图型）与 `prohibitions_report.json`（7/7 硬禁用触发）。
+
+QC 的 23 项检查按 `pass / na / fail` 三元组记录：`na` 表示该检查对当前图型不适用（无误差线、无显著性字母、单系列无图例、未开启决定性复跑等），不计入通过率分母，也不等于失败。
+
 ## 实测结果（本机，2026-12-14）
 
 | 项目 | 结果 | 证据 |
 | --- | --- | --- |
-| 自测 | 4 案例 × 3 轮全部通过，PNG 哈希三轮一致，包内仍 50 文件 | `python selftest/run_selftest.py`（报告默认写到包外临时目录） |
+| 自测 | 4 案例 × 3 轮全部通过，PNG 哈希三轮一致，包内仍 50 文件 | `python selftest/run_selftest.py --out "%TEMP%/a-selftest/report.json"`（报告写到包外） |
+| 示例 case | `examples/example_case.json` 运行 `status=ok` 并出图；`contract_guard.py` rc=0（8 字段全过） | `examples/README.md`；`examples/example_case.json#output_contract` |
 | 逐元素核对 | normal 18、multiline 17、edge 13、fault 18 项通过，`checks_failed` 全为 0 | `result.json#checks` |
 | 同输入对照（逐项） | `gain_report.json#cases[].baseline.items` 与 `.skill.items` 是十项布尔，可直接逐项复算；不写手工汇总的四项计数 | `gain_report.json`；复跑 `python scripts/baseline_compare.py --cases selftest/cases --out "%TEMP%/a-gain/gain_report.json" --workdir "%TEMP%/a-gain/work"` |
 | 图型覆盖 | 12 种图型 12/12 有 case 且 QC pass | `selftest/coverage_matrix.json` |
 | 硬禁用 | 7 条各触发 1 次，诚实规格 0 误报 | `selftest/prohibitions_report.json` |
-| 打包合规 | 见 `compliance.json`，P0/P1 清零才提交 | `compliance.json` |
+| 打包合规 | 50 个文件、合计 382827 字节（373.9 KB），P0/P1 清零才提交 | `compliance.json` |
 
 数字来自脚本输出，未手写。
 

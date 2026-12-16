@@ -95,6 +95,34 @@ def one_run(data: Path, case_id: str, work: Path, expect: str) -> dict:
     }
 
 
+def check_input_validation() -> dict:
+    """Bad tables must fail before a chart is drawn; a pretty 2-row bar is not a result."""
+    from run_case import run
+
+    cases = {
+        "two_rows": ("group,value\nA,1\nB,2\n", "insufficient_data"),
+        "one_column": ("value\n1\n2\n3\n", "insufficient_data"),
+        "non_numeric": ("group,value\nA,low\nB,high\nC,medium\n", "case_input_invalid"),
+        "duplicate_index": ("index,group,value\n1,A,1\n1,B,2\n2,A,3\n2,B,4\n", "case_input_invalid"),
+    }
+    results = {}
+    for name, (text, expected) in cases.items():
+        folder = Path(tempfile.mkdtemp(prefix=f"a-bad-{name}-"))
+        data = folder / "data.csv"
+        data.write_text(text, encoding="utf-8")
+        result = run(None, None, str(data), folder / "out")
+        codes = [item.get("code") for item in result.get("anomalies", [])]
+        results[name] = {
+            "status": result.get("status"),
+            "codes": codes,
+            "expected_code": expected,
+            "pass": result.get("status") in ("failed", "partial") and expected in codes,
+            "result": str(folder / "out" / "result.json"),
+        }
+        shutil.rmtree(folder, ignore_errors=True)
+    return {"cases": results, "pass": all(item["pass"] for item in results.values())}
+
+
 def check_task_profile() -> dict:
     """The runtime contract mentions Office/slide/diagram; that must not select
     the 200 dpi slide profile. An explicit profile statement still must."""
@@ -175,6 +203,7 @@ def main(argv=None) -> int:
     after_files = [path for path in ROOT.rglob("*") if path.is_file()]
     after = {"files": len(after_files), "bytes": sum(path.stat().st_size for path in after_files)}
     task_profile = check_task_profile()
+    input_validation = check_input_validation()
     out_inside = out_path.resolve().is_relative_to(ROOT.resolve())
     package_unchanged = before == after and after["files"] == 50 and not out_inside
     report = {
@@ -186,16 +215,18 @@ def main(argv=None) -> int:
         "summary": summary,
         "branches": branches,
         "task_profile": task_profile,
+        "input_validation": input_validation,
         "results": results,
         "verdict": "pass" if (summary["cases_ok"] == summary["cases"] and
                               summary["deterministic_cases"] == summary["cases"] and
                               all(b["ok"] for b in branches.values()) and task_profile["pass"]
-                              and package_unchanged) else "fail",
+                              and input_validation["pass"] and package_unchanged) else "fail",
     }
     out_path.parent.mkdir(parents=True, exist_ok=True)
     write_json(out_path, report)
     print(json.dumps({"ok": report["verdict"] == "pass", "summary": summary,
                       "package_unchanged": package_unchanged, "task_profile": task_profile["pass"],
+                      "input_validation": input_validation["pass"],
                       "files": after["files"], "bytes": after["bytes"], "out": str(out_path)},
                      ensure_ascii=False))
     return 0 if report["verdict"] == "pass" else 1

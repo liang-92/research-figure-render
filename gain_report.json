@@ -53,6 +53,143 @@
   ],
   "cases": [
     {
+      "case_id": "normal",
+      "data": "selftest/cases/case_normal.csv",
+      "data_sha256": "5f1bab74cd72f7c53c0012875321000ff177a08e8fa39f3445d57b932aae1161",
+      "baseline": {
+        "score": 20,
+        "items": {
+          "zero_baseline": true,
+          "axis_labels_with_unit": false,
+          "error_bars_defined": false,
+          "significance_annotation": false,
+          "chart_type_matches_structure": false,
+          "vector_output": false,
+          "raster_300dpi": false,
+          "caption_with_n": false,
+          "deterministic": true,
+          "machine_readable_qc": false
+        },
+        "evidence": {
+          "zero_baseline": "matplotlib default baseline",
+          "axis_labels_with_unit": {
+            "x": null,
+            "y": "",
+            "note": "no unit, no y label"
+          },
+          "error_bars_defined": "mean plotted without dispersion",
+          "significance_annotation": "no test run",
+          "chart_type_matches_structure": "always bar of means, group=None",
+          "vector_output": "png only",
+          "raster_300dpi": {
+            "dpi": 100,
+            "px": [
+              400,
+              300
+            ]
+          },
+          "caption_with_n": "no caption",
+          "deterministic": "no RNG in the default path",
+          "machine_readable_qc": "no qc artifact"
+        },
+        "wall_seconds": 0.551,
+        "raw_output": "C:\\Users\\王亮\\AppData\\Local\\Temp\\a-gain-final\\baseline\\normal\\naive.png",
+        "output_completeness": {
+          "formats": [
+            "png"
+          ],
+          "expected": [
+            "png",
+            "pdf",
+            "svg"
+          ],
+          "rate": 0.333
+        },
+        "annotation_correctness": {
+          "passed": 0,
+          "applicable": 6,
+          "rate": 0.0,
+          "checked": [
+            "axis_labels",
+            "bar_values",
+            "error_bar",
+            "significance",
+            "n_reported",
+            "caption"
+          ]
+        },
+        "manual_steps": 4
+      },
+      "skill": {
+        "score": 90,
+        "items": {
+          "zero_baseline": true,
+          "axis_labels_with_unit": true,
+          "error_bars_defined": true,
+          "significance_annotation": true,
+          "chart_type_matches_structure": true,
+          "vector_output": true,
+          "raster_300dpi": true,
+          "caption_with_n": false,
+          "deterministic": true,
+          "machine_readable_qc": true
+        },
+        "evidence": {
+          "zero_baseline": [
+            0.0,
+            15.663
+          ],
+          "axis_labels_with_unit": {
+            "x": "genotype",
+            "y": "expression (a.u.)"
+          },
+          "error_bars_defined": "mean ± SEM",
+          "significance_annotation": "KO",
+          "chart_type_matches_structure": "bar_error",
+          "vector_output": [
+            "pdf",
+            "svg",
+            "png"
+          ],
+          "raster_300dpi": 300,
+          "caption_with_n": "bar error of expression (a.u.) by genotype. Marks show mean ± SEM. Differences vs KO tested with BH-adjusted pairwise tests (alpha=0.05). Sample size: KO n=8, R",
+          "deterministic": "na",
+          "machine_readable_qc": 23
+        },
+        "wall_seconds": 26.037,
+        "raw_output": "C:\\Users\\王亮\\AppData\\Local\\Temp\\a-gain-final\\skill\\normal\\figures\\normal_bar_error.png",
+        "qc_report": "C:\\Users\\王亮\\AppData\\Local\\Temp\\a-gain-final\\skill\\normal\\normal_qc.json",
+        "output_completeness": {
+          "formats": [
+            "pdf",
+            "svg",
+            "png"
+          ],
+          "expected": [
+            "png",
+            "pdf",
+            "svg"
+          ],
+          "rate": 1.0
+        },
+        "annotation_correctness": {
+          "passed": 6,
+          "applicable": 6,
+          "rate": 1.0,
+          "checked": [
+            "axis_labels",
+            "bar_values",
+            "error_bar",
+            "significance",
+            "n_reported",
+            "caption"
+          ]
+        },
+        "manual_steps": 3
+      },
+      "gain_points": 70
+    },
+    {
       "case_id": "edge",
       "data": "selftest/cases/case_edge.csv",
       "data_sha256": "03019d39747999670ddb17dddcf5393fcc4097fafeda8cd14568e25c43f7e0ff",
@@ -92,8 +229,33 @@
           "deterministic": "no RNG in the default path",
           "machine_readable_qc": "no qc artifact"
         },
-        "wall_seconds": 0.102,
-        "raw_output": "work\\baseline_compare\\baseline\\edge\\naive.png"
+        "wall_seconds": 0.294,
+        "raw_output": "C:\\Users\\王亮\\AppData\\Local\\Temp\\a-gain-final\\baseline\\edge\\naive.png",
+        "output_completeness": {
+          "formats": [
+            "png"
+          ],
+          "expected": [
+            "png",
+            "pdf",
+            "svg"
+          ],
+          "rate": 0.333
+        },
+        "annotation_correctness": {
+          "passed": 0,
+          "applicable": 6,
+          "rate": 0.0,
+          "checked": [
+            "axis_labels",
+            "bar_values",
+            "error_bar",
+            "significance",
+            "n_reported",
+            "caption"
+          ]
+        },
+        "manual_steps": 4
       },
       "skill": {
         "score": 85,
@@ -128,9 +290,36 @@
           "deterministic": "na",
           "machine_readable_qc": 23
         },
-        "wall_seconds": 7.772,
-        "raw_output": "work\\baseline_compare\\skill\\edge\\figures\\edge_heatmap_time.png",
-        "qc_report": "work\\baseline_compare\\skill\\edge\\edge_qc.json"
+        "wall_seconds": 28.431,
+        "raw_output": "C:\\Users\\王亮\\AppData\\Local\\Temp\\a-gain-final\\skill\\edge\\figures\\edge_heatmap_time.png",
+        "qc_report": "C:\\Users\\王亮\\AppData\\Local\\Temp\\a-gain-final\\skill\\edge\\edge_qc.json",
+        "output_completeness": {
+          "formats": [
+            "pdf",
+            "svg",
+            "png"
+          ],
+          "expected": [
+            "png",
+            "pdf",
+            "svg"
+          ],
+          "rate": 1.0
+        },
+        "annotation_correctness": {
+          "passed": 3,
+          "applicable": 3,
+          "rate": 1.0,
+          "checked": [
+            "axis_labels",
+            "bar_values",
+            "error_bar",
+            "significance",
+            "n_reported",
+            "caption"
+          ]
+        },
+        "manual_steps": 3
       },
       "gain_points": 65
     },
@@ -174,8 +363,33 @@
           "deterministic": "no RNG in the default path",
           "machine_readable_qc": "no qc artifact"
         },
-        "wall_seconds": 0.055,
-        "raw_output": "work\\baseline_compare\\baseline\\fault\\naive.png"
+        "wall_seconds": 0.2,
+        "raw_output": "C:\\Users\\王亮\\AppData\\Local\\Temp\\a-gain-final\\baseline\\fault\\naive.png",
+        "output_completeness": {
+          "formats": [
+            "png"
+          ],
+          "expected": [
+            "png",
+            "pdf",
+            "svg"
+          ],
+          "rate": 0.333
+        },
+        "annotation_correctness": {
+          "passed": 0,
+          "applicable": 6,
+          "rate": 0.0,
+          "checked": [
+            "axis_labels",
+            "bar_values",
+            "error_bar",
+            "significance",
+            "n_reported",
+            "caption"
+          ]
+        },
+        "manual_steps": 4
       },
       "skill": {
         "score": 90,
@@ -213,195 +427,58 @@
           "deterministic": "na",
           "machine_readable_qc": 23
         },
-        "wall_seconds": 8.538,
-        "raw_output": "work\\baseline_compare\\skill\\fault\\figures\\fault_bar_error.png",
-        "qc_report": "work\\baseline_compare\\skill\\fault\\fault_qc.json"
-      },
-      "gain_points": 70
-    },
-    {
-      "case_id": "multiline",
-      "data": "selftest/cases/case_multiline.csv",
-      "data_sha256": "f014aef791c3f00f6de0069d62902854afbd01edbfc4ef45c41fd2e486c20ea1",
-      "baseline": {
-        "score": 20,
-        "items": {
-          "zero_baseline": true,
-          "axis_labels_with_unit": false,
-          "error_bars_defined": false,
-          "significance_annotation": false,
-          "chart_type_matches_structure": false,
-          "vector_output": false,
-          "raster_300dpi": false,
-          "caption_with_n": false,
-          "deterministic": true,
-          "machine_readable_qc": false
-        },
-        "evidence": {
-          "zero_baseline": "matplotlib default baseline",
-          "axis_labels_with_unit": {
-            "x": null,
-            "y": "",
-            "note": "no unit, no y label"
-          },
-          "error_bars_defined": "mean plotted without dispersion",
-          "significance_annotation": "no test run",
-          "chart_type_matches_structure": "always bar of means, group=None",
-          "vector_output": "png only",
-          "raster_300dpi": {
-            "dpi": 100,
-            "px": [
-              400,
-              300
-            ]
-          },
-          "caption_with_n": "no caption",
-          "deterministic": "no RNG in the default path",
-          "machine_readable_qc": "no qc artifact"
-        },
-        "wall_seconds": 0.095,
-        "raw_output": "work\\baseline_compare\\baseline\\multiline\\naive.png"
-      },
-      "skill": {
-        "score": 88,
-        "items": {
-          "zero_baseline": null,
-          "axis_labels_with_unit": true,
-          "error_bars_defined": true,
-          "significance_annotation": null,
-          "chart_type_matches_structure": true,
-          "vector_output": true,
-          "raster_300dpi": true,
-          "caption_with_n": false,
-          "deterministic": true,
-          "machine_readable_qc": true
-        },
-        "evidence": {
-          "zero_baseline": [
-            8.467,
-            37.661
-          ],
-          "axis_labels_with_unit": {
-            "x": "日期",
-            "y": "菌密度 (OD600)"
-          },
-          "error_bars_defined": "median, box = IQR (25th–75th), whiskers = 1.5×IQR",
-          "significance_annotation": "not applicable",
-          "chart_type_matches_structure": "multiline",
-          "vector_output": [
+        "wall_seconds": 26.459,
+        "raw_output": "C:\\Users\\王亮\\AppData\\Local\\Temp\\a-gain-final\\skill\\fault\\figures\\fault_bar_error.png",
+        "qc_report": "C:\\Users\\王亮\\AppData\\Local\\Temp\\a-gain-final\\skill\\fault\\fault_qc.json",
+        "output_completeness": {
+          "formats": [
             "pdf",
             "svg",
             "png"
           ],
-          "raster_300dpi": 300,
-          "caption_with_n": "multiline of 菌密度 (OD600) by 日期 split by 处理. Marks show median, box = IQR (25th–75th), whiskers = 1.5×IQR. Sample size: n=3 per level (20 levels).",
-          "deterministic": "na",
-          "machine_readable_qc": 23
-        },
-        "wall_seconds": 7.961,
-        "raw_output": "work\\baseline_compare\\skill\\multiline\\figures\\multiline_multiline.png",
-        "qc_report": "work\\baseline_compare\\skill\\multiline\\multiline_qc.json"
-      },
-      "gain_points": 68
-    },
-    {
-      "case_id": "normal",
-      "data": "selftest/cases/case_normal.csv",
-      "data_sha256": "5f1bab74cd72f7c53c0012875321000ff177a08e8fa39f3445d57b932aae1161",
-      "baseline": {
-        "score": 20,
-        "items": {
-          "zero_baseline": true,
-          "axis_labels_with_unit": false,
-          "error_bars_defined": false,
-          "significance_annotation": false,
-          "chart_type_matches_structure": false,
-          "vector_output": false,
-          "raster_300dpi": false,
-          "caption_with_n": false,
-          "deterministic": true,
-          "machine_readable_qc": false
-        },
-        "evidence": {
-          "zero_baseline": "matplotlib default baseline",
-          "axis_labels_with_unit": {
-            "x": null,
-            "y": "",
-            "note": "no unit, no y label"
-          },
-          "error_bars_defined": "mean plotted without dispersion",
-          "significance_annotation": "no test run",
-          "chart_type_matches_structure": "always bar of means, group=None",
-          "vector_output": "png only",
-          "raster_300dpi": {
-            "dpi": 100,
-            "px": [
-              400,
-              300
-            ]
-          },
-          "caption_with_n": "no caption",
-          "deterministic": "no RNG in the default path",
-          "machine_readable_qc": "no qc artifact"
-        },
-        "wall_seconds": 0.096,
-        "raw_output": "work\\baseline_compare\\baseline\\normal\\naive.png"
-      },
-      "skill": {
-        "score": 90,
-        "items": {
-          "zero_baseline": true,
-          "axis_labels_with_unit": true,
-          "error_bars_defined": true,
-          "significance_annotation": true,
-          "chart_type_matches_structure": true,
-          "vector_output": true,
-          "raster_300dpi": true,
-          "caption_with_n": false,
-          "deterministic": true,
-          "machine_readable_qc": true
-        },
-        "evidence": {
-          "zero_baseline": [
-            0.0,
-            15.663
-          ],
-          "axis_labels_with_unit": {
-            "x": "genotype",
-            "y": "expression (a.u.)"
-          },
-          "error_bars_defined": "mean ± SEM",
-          "significance_annotation": "KO",
-          "chart_type_matches_structure": "bar_error",
-          "vector_output": [
+          "expected": [
+            "png",
             "pdf",
-            "svg",
-            "png"
+            "svg"
           ],
-          "raster_300dpi": 300,
-          "caption_with_n": "bar error of expression (a.u.) by genotype. Marks show mean ± SEM. Differences vs KO tested with BH-adjusted pairwise tests (alpha=0.05). Sample size: KO n=8, R",
-          "deterministic": "na",
-          "machine_readable_qc": 23
+          "rate": 1.0
         },
-        "wall_seconds": 7.578,
-        "raw_output": "work\\baseline_compare\\skill\\normal\\figures\\normal_bar_error.png",
-        "qc_report": "work\\baseline_compare\\skill\\normal\\normal_qc.json"
+        "annotation_correctness": {
+          "passed": 6,
+          "applicable": 6,
+          "rate": 1.0,
+          "checked": [
+            "axis_labels",
+            "bar_values",
+            "error_bar",
+            "significance",
+            "n_reported",
+            "caption"
+          ]
+        },
+        "manual_steps": 3
       },
       "gain_points": 70
     }
   ],
   "summary": {
     "baseline_score": 20.0,
-    "skill_score": 88.2,
-    "absolute_gain_points": 68.2,
-    "relative_gain_pct": 341.0,
-    "cases_compared": 4
+    "skill_score": 88.3,
+    "absolute_gain_points": 68.3,
+    "relative_gain_pct": 341.5,
+    "cases_compared": 3
   },
   "efficiency": {
-    "baseline_items_needing_manual_repair": 32,
-    "skill_items_needing_manual_repair": 4,
-    "baseline_wall_seconds": 0.35,
-    "skill_wall_seconds": 31.85,
+    "baseline_items_needing_manual_repair": 24,
+    "skill_items_needing_manual_repair": 3,
+    "baseline_wall_seconds": 1.04,
+    "skill_wall_seconds": 80.93,
+    "baseline_annotation_correctness_mean": 0.0,
+    "skill_annotation_correctness_mean": 1.0,
+    "baseline_output_completeness_mean": 0.333,
+    "skill_output_completeness_mean": 1.0,
+    "baseline_manual_steps": 12,
+    "skill_manual_steps": 9,
     "note": "the skill path is slower per run because it renders three formats and audits itself; the saving is in repair rounds, which is what a person actually pays for"
   },
   "fairness": {
@@ -410,35 +487,27 @@
     "same_checklist_and_weights": true,
     "raw_outputs_kept": [
       {
-        "path": "work\\baseline_compare\\baseline\\edge\\naive.png",
+        "path": "C:\\Users\\王亮\\AppData\\Local\\Temp\\a-gain-final\\baseline\\normal\\naive.png",
         "path_type": "baseline"
       },
       {
-        "path": "work\\baseline_compare\\baseline\\fault\\naive.png",
+        "path": "C:\\Users\\王亮\\AppData\\Local\\Temp\\a-gain-final\\baseline\\edge\\naive.png",
         "path_type": "baseline"
       },
       {
-        "path": "work\\baseline_compare\\baseline\\multiline\\naive.png",
+        "path": "C:\\Users\\王亮\\AppData\\Local\\Temp\\a-gain-final\\baseline\\fault\\naive.png",
         "path_type": "baseline"
       },
       {
-        "path": "work\\baseline_compare\\baseline\\normal\\naive.png",
-        "path_type": "baseline"
-      },
-      {
-        "path": "work\\baseline_compare\\skill\\edge\\figures\\edge_heatmap_time.png",
+        "path": "C:\\Users\\王亮\\AppData\\Local\\Temp\\a-gain-final\\skill\\normal\\figures\\normal_bar_error.png",
         "path_type": "skill"
       },
       {
-        "path": "work\\baseline_compare\\skill\\fault\\figures\\fault_bar_error.png",
+        "path": "C:\\Users\\王亮\\AppData\\Local\\Temp\\a-gain-final\\skill\\edge\\figures\\edge_heatmap_time.png",
         "path_type": "skill"
       },
       {
-        "path": "work\\baseline_compare\\skill\\multiline\\figures\\multiline_multiline.png",
-        "path_type": "skill"
-      },
-      {
-        "path": "work\\baseline_compare\\skill\\normal\\figures\\normal_bar_error.png",
+        "path": "C:\\Users\\王亮\\AppData\\Local\\Temp\\a-gain-final\\skill\\fault\\figures\\fault_bar_error.png",
         "path_type": "skill"
       }
     ],

@@ -20,11 +20,12 @@ import argparse
 import json
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = ROOT / "selftest" / "fixtures" / "coverage_fixtures.json"
-OUT_DIR = ROOT / "_t"
+OUT_DIR = Path(tempfile.mkdtemp(prefix="bohrium-a-coverage-"))
 MATRIX_JSON = ROOT / "selftest" / "coverage_matrix.json"
 MATRIX_MD = ROOT / "selftest" / "COVERAGE.md"
 

@@ -1,0 +1,19 @@
+{
+  "case_id": "example_case",
+  "data_path": "example_case.csv",
+  "notes": "example only, not benchmark data",
+  "output_contract": {
+    "type": "object",
+    "required": ["case_id", "status", "figure", "checks", "anomalies", "sources", "change_records"],
+    "properties": {
+      "case_id": {"type": "string"},
+      "status": {"type": "string", "enum": ["ok", "partial", "failed"]},
+      "figure": {"type": "object"},
+      "checks": {"type": "object"},
+      "anomalies": {"type": "array"},
+      "uncertainty": {"type": "array"},
+      "sources": {"type": "array"},
+      "change_records": {"type": "array"}
+    }
+  }
+}

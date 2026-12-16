@@ -20,6 +20,8 @@ import sys
 import time
 from pathlib import Path
 
+import pandas as pd
+
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
@@ -95,6 +97,51 @@ def _change_records(spec: dict) -> list[dict]:
     return records
 
 
+def _validate_input(path: Path) -> dict | None:
+    """Fail before drawing when the table cannot support a defensible figure.
+
+    These are deliberately coarse gates, not a second type system: the point is
+    to stop a two-row or one-column table from producing a green status just
+    because matplotlib can draw two bars.
+    """
+    try:
+        head = path.read_text(encoding="utf-8-sig", errors="replace").splitlines()[0]
+        sep = next((candidate for candidate in (",", "\t", ";", "|") if candidate in head), ",")
+        df = pd.read_csv(path, sep=sep, encoding="utf-8-sig")
+    except UnicodeDecodeError:
+        try:
+            df = pd.read_csv(path, sep=sep, encoding="gb18030")
+        except Exception as exc:  # noqa: BLE001
+            return {"code": "case_input_invalid", "detail": f"unreadable CSV: {exc}"}
+    except Exception as exc:  # noqa: BLE001
+        return {"code": "case_input_invalid", "detail": f"unreadable CSV: {exc}"}
+
+    rows, cols = int(df.shape[0]), int(df.shape[1])
+    if rows < 3 or cols < 2:
+        return {"code": "insufficient_data", "detail": {"rows": rows, "columns": cols,
+                                                        "min_rows": 3, "min_columns": 2}}
+    if df.index.duplicated().any():
+        return {"code": "case_input_invalid", "detail": "duplicate row index"}
+
+    for name in df.columns:
+        key = str(name).strip().casefold()
+        if key in {"index", "idx"} and df[name].duplicated().any():
+            return {"code": "case_input_invalid",
+                    "detail": {"column": str(name), "duplicate_rows": int(df[name].duplicated().sum())}}
+
+    numeric = 0
+    for name in df.columns:
+        series = df[name]
+        nonnull = int(series.notna().sum())
+        parsed = pd.to_numeric(series.astype(str).str.replace(r"[,\s]", "", regex=True), errors="coerce")
+        if nonnull and int(parsed.notna().sum()) / nonnull >= 0.8:
+            numeric += 1
+    if numeric == 0:
+        return {"code": "case_input_invalid",
+                "detail": {"reason": "no numeric measure column", "columns": [str(c) for c in df.columns]}}
+    return None
+
+
 def _flags_from_task(task_text: str) -> dict:
     """Read only explicit figure-profile statements, not incidental words.
 
@@ -151,6 +198,22 @@ def run(case_path: Path | None, task_path: Path | None, data_path: str | None, o
             "checks": {"qc": None, "verdict": "not_run"},
             "anomalies": [{"code": "data_not_found", "detail": "no readable data file in the case folder"}],
             "uncertainty": [],
+            "sources": sources,
+            "change_records": [],
+        }
+        write_json(outdir / "result.json", result)
+        return result
+
+    invalid = _validate_input(Path(data))
+    if invalid is not None:
+        result = {
+            "case_id": case_id,
+            "status": "failed",
+            "stage": "input",
+            "figure": None,
+            "checks": {"qc": None, "verdict": "not_run"},
+            "anomalies": [invalid],
+            "uncertainty": [{"code": invalid["code"], "detail": invalid.get("detail")}],
             "sources": sources,
             "change_records": [],
         }

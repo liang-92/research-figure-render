@@ -74,7 +74,8 @@ description: 把原始数据表变成可投稿图件：按数据结构选图型�
 | 情况 | 行为 |
 | --- | --- |
 | 数据文件缺失/不可解析 | 写 `status: failed, stage: input`，不生成图；平台路径退出码 0（判分看 `result.json`），CI 加 `--strict-exit` 才返回 1 |
-| 表里没有任何数值列 | 同 input 失败，并列出实际列名 |
+| 少于 3 行、少于 2 列或无数值列 | 写 `status: failed, stage: input`，anomaly 为 `insufficient_data`，不生成图 |
+| 非数值列占比 >20%，或 `index`/`idx` 列重复 | 写 `status: failed, stage: input`，anomaly 为 `case_input_invalid`，不生成图 |
 | 编码不是 UTF-8 | 依次试 utf-8-sig / utf-8 / gb18030 / latin-1，成功的编码记入 `source.read_log` |
 | 有整列为空 | 丢弃该列并写 `empty_columns_dropped` 异常，不影响出图 |
 | 某组 n=1 或 n<3 | 该组不参与显著性检验，标记 `untested`，图上不给字母，记 `groups_not_tested` |

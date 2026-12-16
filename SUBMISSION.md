@@ -1,6 +1,6 @@
 # SUBMISSION
 
-版本：提交版 v0.8.3（对应代码版本 0.1.8，2026-12-15 冻结）。
+版本：提交版 v0.8.5（对应代码版本 0.1.10，2026-12-16 冻结）；50 个文件，合计 382827 字节（373.9 KB）。
 
 ## 一、好任务
 
@@ -18,22 +18,23 @@
 
 **本轮新增两份可核验文件。** `out/figure_mapping.json` 逐系列记录 x / y / colour 列、聚合方式（mean / median / identity / count / mean_by_cell）、样本数、中心与区间，并从原始表重算比对。`out/annotation_sources.json` 逐条记录误差线、样本量、显著性字母、分箱、缺失格、轴范围的来源路径与重算值。任一 mismatch 会把 `result.status` 置为 `partial` 并写 `traceability_mismatch`，不静默出图。`reports/traceability-sample.json` 是 iris 案例的完整样例，3 个系列、8 条标注全部 `matches=true`。
 
-配套：`contract_guard.py` 保证 `result.json` 字段齐全；`compliance_check.py` 保证打包不踩线；`baseline_compare.py` 用同一检查表评两条路径，两组原始产物都保留。
+配套：`contract_guard.py` 保证 `result.json` 字段齐全；`compliance_check.py` 保证打包不踩线；`baseline_compare.py` 用同一检查表评两条路径，两组原始产物都保留。`examples/example_case.json` 是包内可直接复跑的 case JSON：`data_path` 指向同目录 `example_case.csv`，`output_contract` 覆盖 `result.json` 必备字段，运行后 `guard_report.json` 全部 `ok`。
 
 ## 三、好效果
 
-本机 2026-12-15 实测；命令在包内，运行输出写到包外临时目录，包内清单不因自测改变：
+本机 2026-12-16 实测；命令在包内，运行输出写到包外临时目录，包内清单不因自测改变：
 
 | 项目 | 结果 | 证据 |
 | --- | --- | --- |
-| 自测四案例 | 4/4 `status=ok`，PNG 哈希三轮一致，包内仍 50 文件 | `python selftest/run_selftest.py`（报告默认在包外临时目录） |
+| 自测四案例 | 4/4 `status=ok`，PNG 哈希三轮一致，包内仍 50 文件 | `python selftest/run_selftest.py --out "%TEMP%/a-selftest/report.json"`（报告在包外） |
+| 示例 case | `examples/example_case.json` 运行 `status=ok` 并出图；`contract_guard.py` rc=0（8 字段全过） | `examples/README.md`、`examples/example_case.json#output_contract` |
 | 真实案例 | concrete / iris / wine 均 `status=ok`；QC 13 pass / 10 na / 0 fail、18 pass / 5 na / 0 fail、18 pass / 5 na / 0 fail | `reports/real-cases.md#运行结果2026-12-15` |
 | 逐元素核对 | normal 18 pass / 5 na / 0 fail；multiline 17 pass / 6 na / 0 fail；edge 13 pass / 10 na / 0 fail；fault 18 pass / 5 na / 0 fail | `selftest/run_selftest.py` 输出 |
-| 加载 / 不加载对照 | 裸基线 20.0，加载 Skill 88.2，绝对增益 +68.2，相对 +341.0% | `RUBRIC.md#增益口径` |
-| 分案例增益 | edge 20→85、fault 20→90、multiline 20→88、normal 20→90 | 同上 |
+| 加载 / 不加载对照 | 裸基线 20.0，加载 Skill 88.3，绝对增益 +68.3，相对 +341.5% | `RUBRIC.md#增益口径` |
+| 分案例增益 | edge 20→85、fault 20→90、normal 20→90 | 同上 |
 | 图型与禁用 | 12 种图型 12/12 有 case 且 0 失败；7 条硬禁用 7/7 触发、合规图 0 误报 | `reports/chart-coverage.md` |
 | 溯源 | iris 3 个系列、8 条标注全部 `matches=true`；自测 4 案例与真实 3 案例 `all_match=true` | `reports/traceability-sample.json` |
 
 诚实标注：`na` 表示该检查对当前图型或当前运行不适用（如无误差线、无显著性字母、单系列无图例、未开启决定性复跑），不计入通过率分母，也不等于失败；计数统一为 pass / na / fail 三元组。裸基线是包内 `scripts/baseline_compare.py` 的朴素 Matplotlib 路径，不是外部评审；它使用系统默认字体，中文列名会出现缺字形警告，这是基线自身问题，不计入增益。本包单次运行比朴素路径慢，因为要出三种格式并自查；省的是人工返工，不是机器时间。
 
-GitHub 公开链接另加 5 分：`GITHUB_URL.txt` 已按两行格式写入；仓库已推送 v0.8.3，链接与包内 `SKILL.md` 一致。
+GitHub 公开链接另加 5 分：`GITHUB_URL.txt` 已按两行格式写入，但仓库未推送、未建仓、未验证可访问，按 0 分处理。

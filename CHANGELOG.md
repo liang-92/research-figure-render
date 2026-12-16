@@ -1,5 +1,30 @@
 # CHANGELOG
 
+## 0.1.10 — 2026-12-16
+
+v0.8.5：示例目录补可复跑的 case JSON 与输出契约；包仍 50 个文件。
+
+- 新增 `examples/example_case.json`：`case_id=example_case`、`data_path=example_case.csv`、`output_contract` 覆盖 `case_id / status / figure / checks / anomalies / uncertainty / sources / change_records` 八个字段。
+- `examples/README.md`：补按 case JSON 运行与 `scripts/contract_guard.py` 的命令，保留原 `--data` 调用。
+- 合并腾位：`selftest/SELFTEST.md` 的说明并入 `README.md`「自测」节并删除该文件，仍 50 个文件。
+- `README.md`、`SUBMISSION.md`：同步版本、文件数与总计 382827 字节；`compliance.json` 按最终文件重算。
+
+### 实测
+
+- `python scripts/run_case.py --case examples/example_case.json --outdir "%TEMP%/a-v085-example"`：rc=0，`status=ok`，`checks_summary=18 pass / 5 na / 0 fail`，`guard_report.json` `ok=true`、8 字段全过。
+- `python scripts/contract_guard.py --case examples/example_case.json --result "%TEMP%/a-v085-example/result.json" --out "%TEMP%/a-v085-example/guard_report.json"`：rc=0，`failures=[]`。
+- 4 案例 × 3 轮自测 rc=0，`package_unchanged=true`，包内 50 文件 / 382827 字节。
+
+## 0.1.9 — 2026-12-16
+
+v0.8.4：坏输入先判失败，再谈出图；自测补四类负例与独立 baseline 指标。
+
+- `scripts/run_case.py#_validate_input`：CSV 少于 3 行、少于 2 列、没有可用数值列、`index`/`idx` 列重复时，在选图前写 `status=failed`、`stage=input`、`anomalies[].code=insufficient_data|case_input_invalid`，不再画出一张“好看的”图。
+- `scripts/figure_spec.py`：单独调用时复用同一校验，坏表写 `{"ok": false, "error": ...}` 并返回 2，避免绕过 `run_case`。
+- `selftest/run_selftest.py#check_input_validation`：2 行、单列、非数值、重复索引四类负例均断言 `failed/partial` 与预期错误码；完整自测必须四项全过。
+- `scripts/baseline_compare.py`：同 3 个 case 的 naive pandas/matplotlib 第二实现记录 steps、耗时、错误数、输出完整度，`gain_report.json` 只引用可复算的逐项 items。
+- 保持 SVG/PDF/300dpi PNG、`qc.json`、`figure_mapping.json`、`annotation_sources.json` 输出不退化。
+
 ## 0.1.8 — 2026-12-15
 
 v0.8.3：修图件 profile 误判与 result 字段缺口。

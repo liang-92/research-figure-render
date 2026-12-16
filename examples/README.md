@@ -1,6 +1,6 @@
 # 最小示例（示例数据，不是真实实验结果）
 
-`example_case.csv` 是人为构造的示例：3 组 × 3 个重复，列名带单位。
+`example_case.csv` 是人为构造的示例：3 组 × 3 个重复，列名带单位。`example_case.json` 是同一份数据的最小 case 描述：`data_path` 指向同目录 `example_case.csv`，并声明 `output_contract`（覆盖 `result.json` 必备字段 `case_id`、`status`、`figure`、`checks`、`anomalies`、`uncertainty`、`sources`、`change_records`，与 `scripts/contract_guard.py` 的内置字段集一致）。
 
 ```
 group,value (mg/L)
@@ -20,6 +20,16 @@ rescue,11.1
 ```bash
 python scripts/run_case.py --data examples/example_case.csv --outdir /tmp/demo
 ```
+
+按 case JSON 运行（推荐，会读出 `output_contract` 并在输出目录写 `guard_report.json`）：
+
+```bash
+python scripts/run_case.py --case examples/example_case.json --outdir /tmp/demo-case
+python scripts/contract_guard.py --case examples/example_case.json \
+    --result /tmp/demo-case/result.json --out /tmp/demo-case/guard_report.json
+```
+
+预期：`run_case.py` 退出码 0、`result.json#status=ok`，图件写进 `/tmp/demo-case/figures/`；`guard_report.json` 的 `ok=true`、`failures=[]`（退出码 0）。`--data` 与 `--case` 两条调用等价，后者额外把 `examples/example_case.json` 传给契约校验。
 
 ## 实际输出（本机 2026-12-14）
 
@@ -56,6 +66,7 @@ python scripts/run_case.py --data examples/example_case.csv --outdir /tmp/demo
 | `work/qc.json` | 23 项核对，失败 0 |
 | `figure_notes.md` | 图注 + 元素映射表 |
 | `result.json` | 核对结论与可复跑命令 |
+| `guard_report.json` | `result.json` 与 `output_contract` 的逐字段比对 |
 
 ## 更换数据时只需改一处
 

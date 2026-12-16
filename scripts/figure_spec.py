@@ -920,6 +920,14 @@ def main(argv=None) -> int:
     ap.add_argument("--rules", default=None)
     args = ap.parse_args(argv)
 
+    from run_case import _validate_input
+    invalid = _validate_input(Path(args.data))
+    if invalid is not None:
+        payload = {"ok": False, "error": invalid["code"], "detail": invalid.get("detail")}
+        write_json(Path(args.out), payload)
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return 2
+
     rules = load_rules(args.rules)
     profile = args.profile or rules["export_spec"]["default_profile"]
     df, read_log = read_table(Path(args.data))

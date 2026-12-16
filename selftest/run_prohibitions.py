@@ -25,7 +25,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-WORK = ROOT / "_t" / "prohibitions"
+WORK = Path(tempfile.mkdtemp(prefix="bohrium-a-prohibitions-"))
 FIXTURES = ROOT / "selftest" / "fixtures" / "coverage_fixtures.json"
 
 
