@@ -65,8 +65,15 @@ python scripts/contract_guard.py --case examples/example_case.json \
 | `work/figure_spec.json` | 选型轨迹、轴范围、误差线定义、显著性 |
 | `work/qc.json` | 23 项核对，失败 0 |
 | `figure_notes.md` | 图注 + 元素映射表 |
-| `result.json` | 核对结论与可复跑命令 |
+| `result.json` | 核对结论、verification 摘要与可复跑命令 |
+| `verification.json` | 独立图稿核验 14 项（示例应为 pass） |
 | `guard_report.json` | `result.json` 与 `output_contract` 的逐字段比对 |
+
+独立核验可单独重跑：
+
+```bash
+python scripts/verify_figure.py --outdir /tmp/demo-case --strict
+```
 
 ## 更换数据时只需改一处
 

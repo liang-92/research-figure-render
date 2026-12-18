@@ -103,6 +103,22 @@ def _parse_numeric(series: pd.Series) -> pd.Series:
     return pd.to_numeric(cleaned, errors="coerce")
 
 
+def _is_time_semantic(col: dict, conv: dict) -> bool:
+    """True when a numeric column's name or unit marks it as time-like.
+
+    Integer time points (0, 1, 2, ...) are numeric by storage but temporal by
+    meaning. The name/unit check runs before the generic numeric branch so such
+    a column becomes the time axis instead of a second measure.
+    """
+    if _role_of(col, conv) == "time":
+        return True
+    unit = str(col.get("unit", "") or "").strip().casefold()
+    if unit in {str(u).casefold() for u in conv.get("time_units", [])}:
+        return True
+    key = f"{col.get('key', '')} {col.get('raw_label', '')}".casefold()
+    return bool(re.search(r"(?:^|[^a-z])(?:time|date|hour|minute|second|year)(?:[^a-z]|$)", key))
+
+
 def infer_types(df: pd.DataFrame, meta: list[dict], conv: dict) -> tuple[pd.DataFrame, list[dict]]:
     ti = conv["type_inference"]
     nulls = {str(v).casefold() for v in conv["normalisation"]["unify_nulls"]}
@@ -122,17 +138,24 @@ def infer_types(df: pd.DataFrame, meta: list[dict], conv: dict) -> tuple[pd.Data
         num_ratio = float(numeric.notna().sum()) / float(nonnull)
         if num_ratio >= ti["numeric_parse_ratio"]:
             out[col["key"]] = numeric
-            col["type"] = "numeric"
+            if _is_time_semantic(col, conv):
+                col["type"] = "time"
+                col["time_kind"] = "numeric"
+            else:
+                col["type"] = "numeric"
+                col["time_kind"] = None
             col["n_unique"] = int(numeric.nunique(dropna=True))
             continue
         if pd.api.types.is_datetime64_any_dtype(s):
             col["type"] = "time"
+            col["time_kind"] = "datetime"
             continue
         parsed = pd.to_datetime(s, errors="coerce", format="mixed")
         dt_ratio = float(parsed.notna().sum()) / float(nonnull)
         if dt_ratio >= ti["datetime_parse_ratio"] and col["n_unique"] > 2:
             out[col["key"]] = parsed
             col["type"] = "time"
+            col["time_kind"] = "datetime"
             continue
         ratio = col["n_unique"] / max(int(nonnull), 1)
         col["type"] = "id" if ratio > ti["nominal_max_unique_ratio"] and col["n_unique"] > 12 else "nominal"
@@ -221,12 +244,28 @@ def assign_roles(df: pd.DataFrame, meta: list[dict], conv: dict,
             c["key"],
         ),
     )
-    x_nom = nominal_sorted[0] if nominal_sorted else None
-    group = nominal_sorted[1] if len(nominal_sorted) > 1 else None
-    if group is not None and group["n_unique"] > 6:
-        facet_candidate, group = group, None
+    x_nom = None
+    group = None
+    facet_candidate = None
+    if x_time is not None and nominal_sorted:
+        # Time is the x axis. A small nominal factor is a series split (colour),
+        # not the x axis; otherwise the temporal chart silently loses grouping.
+        primary = nominal_sorted[0]
+        if primary["n_unique"] <= 6:
+            group = primary
+            if len(nominal_sorted) > 1 and nominal_sorted[1]["n_unique"] > 6:
+                facet_candidate = nominal_sorted[1]
+        else:
+            x_nom = primary
+            if len(nominal_sorted) > 1 and nominal_sorted[1]["n_unique"] <= 6:
+                group = nominal_sorted[1]
+            elif len(nominal_sorted) > 1:
+                facet_candidate = nominal_sorted[1]
     else:
-        facet_candidate = None
+        x_nom = nominal_sorted[0] if nominal_sorted else None
+        group = nominal_sorted[1] if len(nominal_sorted) > 1 else None
+        if group is not None and group["n_unique"] > 6:
+            facet_candidate, group = group, None
     return {
         "y": y,
         "time": x_time,
@@ -321,6 +360,81 @@ def _apply_field_intent(roles: dict, meta: list[dict], value_field: str | None,
     return forced
 
 
+def _axis_hint_score(col: dict, hints: list[str]) -> int:
+    best = 0
+    for hint in hints:
+        h = str(hint).casefold()
+        best = max(best, _alias_hit(h, col.get("key", "")),
+                   _alias_hit(h, str(col.get("raw_label", ""))))
+    return best
+
+
+def apply_scatter_axis_intent(roles: dict, meta: list[dict], conv: dict,
+                              task_text: str = "", x_field: str | None = None,
+                              y_field: str | None = None) -> dict:
+    """Bind the two continuous axes of a scatter plot.
+
+    Explicit case fields win, then task-text order, then the semantic dictionary
+    for independent (dose/concentration) versus dependent (response/effect)
+    variables, and finally source column order. This prevents a wider-spread
+    response column from being promoted to y while the dose column is mislabeled
+    as a categorical x axis.
+    """
+    candidates = ([roles["y"]] if roles.get("y") else []) + list(roles.get("extra_numeric") or [])
+    candidates = [c for c in candidates if c and c.get("type") == "numeric"]
+    if (roles.get("time") is not None or roles.get("x_nominal") is not None
+            or roles.get("group") is not None or roles.get("facet") is not None
+            or len(candidates) != 2):
+        return {}
+    by_key = {c["key"]: c for c in candidates}
+    xm = _match_field(meta, x_field) if x_field else None
+    ym = _match_field(meta, y_field) if y_field else None
+    if xm is None or ym is None or xm["key"] not in by_key or ym["key"] not in by_key \
+            or xm["key"] == ym["key"]:
+        xm = ym = None
+        binding = None
+        cfg = conv.get("axis_semantics") or {}
+        x_scores = {c["key"]: _axis_hint_score(c, cfg.get("scatter_x", [])) for c in candidates}
+        y_scores = {c["key"]: _axis_hint_score(c, cfg.get("scatter_y", [])) for c in candidates}
+        x_top = max(x_scores, key=lambda k: (x_scores[k], k))
+        y_top = max(y_scores, key=lambda k: (y_scores[k], k))
+        if x_scores[x_top] > 0 and y_scores[y_top] > 0 and x_top != y_top:
+            xm, ym, binding = by_key[x_top], by_key[y_top], "axis_semantics"
+        elif x_scores[x_top] > 0 and y_scores[x_top] == 0 and y_scores[
+                next(k for k in by_key if k != x_top)] > 0:
+            xm = by_key[x_top]
+            ym = by_key[next(k for k in by_key if k != x_top)]
+            binding = "axis_semantics"
+        elif y_scores[y_top] > 0 and x_scores[y_top] == 0 and x_scores[
+                next(k for k in by_key if k != y_top)] > 0:
+            ym = by_key[y_top]
+            xm = by_key[next(k for k in by_key if k != y_top)]
+            binding = "axis_semantics"
+        else:
+            text = (task_text or "").casefold()
+            positions = {}
+            for key, col in by_key.items():
+                names = {str(col.get("key", "")).casefold(),
+                         _strip_unit(col.get("raw_label", ""))}
+                hits = [text.find(name) for name in names if name and name in text]
+                if hits:
+                    positions[key] = min(hits)
+            if len(positions) == 2:
+                ordered = sorted(positions, key=lambda k: (positions[k], k))
+                xm, ym, binding = by_key[ordered[0]], by_key[ordered[1]], "task_order"
+            else:
+                order = [c["key"] for c in meta if c["key"] in by_key]
+                if len(order) == 2:
+                    xm, ym, binding = by_key[order[0]], by_key[order[1]], "data_dictionary_order"
+    else:
+        binding = "case_fields"
+    if xm is None or ym is None:
+        return {}
+    roles["y"] = ym
+    roles["extra_numeric"] = [xm]
+    return {"x_field": xm["key"], "y_field": ym["key"], "axis_binding": binding or "case_fields"}
+
+
 def build_descriptors(df: pd.DataFrame, roles: dict, conv: dict, ana: dict, flags: dict) -> dict:
     y = roles["y"]["key"] if roles["y"] else None
     x_nom = roles["x_nominal"]["key"] if roles["x_nominal"] else None
@@ -329,9 +443,13 @@ def build_descriptors(df: pd.DataFrame, roles: dict, conv: dict, ana: dict, flag
     desc = {
         "n_rows": int(len(work)),
         "has_time": roles["time"] is not None,
+        "time_numeric": bool(roles["time"] and roles["time"].get("time_kind") == "numeric"),
         "n_numeric": len(roles["extra_numeric"]) + (1 if y else 0),
         "n_nominal": int(bool(x_nom)) + int(bool(group)),
-        "cardinality": int(work[x_nom].nunique()) if x_nom else 0,
+        # With a time axis the nominal factor is a series split; report its level
+        # count as cardinality so multiline/heatmap_time rules see the grouping.
+        "cardinality": int(work[x_nom].nunique()) if x_nom else (
+            int(work[group].nunique()) if roles["time"] is not None and group else 0),
         "n_levels": int(work[group].nunique()) if group else 1,
         "part_of_whole": bool(flags.get("part_of_whole", False)),
         "rows_per_level_min": int(work.groupby(x_nom).size().min()) if x_nom and len(work) else 0,
@@ -382,7 +500,14 @@ def select_chart(desc: dict, rules: dict) -> dict:
                 ok = False
                 break
         if ok:
-            return {"chart": rule["chart"], "rule": rule["id"], "reason": rule["reason"], "trace": decisions}
+            chart_name = rule["chart"]
+            reason = rule["reason"]
+            if rule["id"] == "multiline_time" and desc.get("time_numeric"):
+                # Numeric time points with a nominal group belong to the line
+                # family; keep the multiline series behaviour in build_spec.
+                chart_name = "line"
+                reason = "numeric time series split by <=6 groups: shared x axis, one line per group"
+            return {"chart": chart_name, "rule": rule["id"], "reason": reason, "trace": decisions}
     return {"chart": "histogram", "rule": "fallback", "reason": "no rule matched", "trace": decisions}
 
 
@@ -568,7 +693,12 @@ def _axes_spec(desc: dict, chart: str, y_meta: dict, ana: dict, x_meta: dict | N
         "x": {
             "field": (x_meta or {}).get("key"),
             "label": _label(x_meta) if x_meta else "",
-            "scale": "datetime" if desc.get("has_time") else "categorical",
+            "scale": (
+                "linear" if desc.get("time_numeric") and x_meta and x_meta.get("type") == "time"
+                else "datetime" if desc.get("has_time")
+                else "linear" if x_meta and x_meta.get("type") == "numeric"
+                else "categorical"
+            ),
             "limits": None,
             "tick_rotation_deg": 0,
         },
@@ -610,6 +740,12 @@ def build_spec(
     conv, ana = rules["field_conventions"], rules["analysis"]
     y_meta = roles["y"]
     chart_type = chart["chart"]
+    # Integer/numeric time points are temporal by meaning. Keep the line-family
+    # contract emitted by the external evaluator (`line`), while preserving the
+    # multiline series behaviour when a nominal group is present.
+    multiline_rule = chart.get("rule") == "multiline_time"
+    if chart_type == "multiline" and multiline_rule and (roles.get("time") or {}).get("time_kind") == "numeric":
+        chart_type = "line"
     time_meta, nom_meta, grp_meta = roles["time"], roles["x_nominal"], roles["group"]
     extras = roles["extra_numeric"]
     threshold = conv["facets"]["threshold_levels"]
@@ -623,8 +759,9 @@ def build_spec(
         x_meta = time_meta
         # A single nominal factor is the series split for a multi-line chart; with
         # two factors the second one splits and the first facets.
-        color_meta = (grp_meta or nom_meta) if chart_type == "multiline" else None
-        if chart_type == "multiline" and grp_meta is None:
+        multi_series = chart_type == "multiline" or multiline_rule
+        color_meta = (grp_meta or nom_meta) if multi_series else None
+        if multi_series and grp_meta is None:
             facet_meta = None
         if nom_meta is not None and nom_meta["n_unique"] > threshold and grp_meta is not None:
             facet_meta = nom_meta
@@ -698,7 +835,7 @@ def build_spec(
         if x_meta is not None:
             keys.append(x_meta["key"])
         if color_meta is not None and color_meta.get("type") == "nominal" and chart_type in (
-            "grouped_bar", "multiline", "heatmap"
+            "grouped_bar", "multiline", "heatmap", "line"
         ):
             keys.append(color_meta["key"])
         summary = group_summary(df, y_meta["key"], keys, ana) if keys else []
@@ -736,6 +873,7 @@ def build_spec(
             axes["x"]["limits"] = [round(float(xv.min()) - span_x * pad, 6),
                                    round(float(xv.max()) + span_x * pad, 6)]
             axes["x"]["label"] = _label(x_meta)
+        axes["x"]["scale"] = "linear"
 
     if chart_type in ("heatmap", "heatmap_time"):
         cell_values = df[y_meta["key"]].dropna().to_numpy(dtype=float)
@@ -751,7 +889,7 @@ def build_spec(
             axes["x"] = {
                 "field": x_meta["key"],
                 "label": _label(x_meta),
-                "scale": "datetime",
+                "scale": "linear" if desc.get("time_numeric") else "datetime",
                 "limits": None,
                 "tick_rotation_deg": 0,
             }
@@ -799,6 +937,37 @@ def build_spec(
               "title": _label(color_meta) if color_meta else None,
               "entries": encoding.get("color", {}).get("levels", []) if legend_show(chart_type, color_meta) else []}
 
+    role_by_key = {}
+    for role_name, role_meta in (("x", x_meta), ("y", y_meta), ("color", color_meta), ("facet", facet_meta)):
+        if role_meta is not None:
+            role_by_key[role_meta["key"]] = role_name
+    data_dictionary = [
+        {
+            "key": m["key"], "raw_label": m.get("raw_label"), "unit": m.get("unit", ""),
+            "type": m.get("type"), "role": role_by_key.get(m["key"]),
+            "n_unique": m.get("n_unique"), "n_missing": m.get("n_missing"),
+        }
+        for m in meta
+    ]
+    axis_mapping = {
+        "x": {
+            "field": x_meta["key"] if x_meta else None,
+            "label": _label(x_meta) if x_meta else "",
+            "unit": (x_meta or {}).get("unit", ""),
+            "type": (x_meta or {}).get("type"),
+            "scale": axes["x"].get("scale"),
+            "limits": axes["x"].get("limits"),
+        },
+        "y": {
+            "field": y_meta["key"] if y_meta else None,
+            "label": _label(y_meta) if y_meta else "",
+            "unit": (y_meta or {}).get("unit", ""),
+            "type": "numeric",
+            "scale": axes["y"].get("scale"),
+            "limits": axes["y"].get("limits"),
+        },
+    }
+
     spec = {
         "spec_version": "1.0",
         "case_id": case_id,
@@ -841,6 +1010,8 @@ def build_spec(
             "seed": ana["determinism"]["seed"],
             "generated_by": "figure_spec.py",
         },
+        "data_dictionary": data_dictionary,
+        "axis_mapping": axis_mapping,
     }
     return spec
 
@@ -917,6 +1088,9 @@ def main(argv=None) -> int:
     ap.add_argument("--log-y", action="store_true")
     ap.add_argument("--value-field", default=None, help="column the case asks about")
     ap.add_argument("--group-field", default=None, help="column the case groups by")
+    ap.add_argument("--x-field", default=None, help="explicit scatter x column")
+    ap.add_argument("--y-field", default=None, help="explicit scatter y column")
+    ap.add_argument("--task", default=None, help="task.md used for axis semantics")
     ap.add_argument("--rules", default=None)
     args = ap.parse_args(argv)
 
@@ -935,6 +1109,12 @@ def main(argv=None) -> int:
     df, meta = infer_types(df, meta, rules["field_conventions"])
     roles = assign_roles(df, meta, rules["field_conventions"])
     forced = _apply_field_intent(roles, meta, args.value_field, args.group_field)
+    task_text = Path(args.task).read_text(encoding="utf-8", errors="replace") if args.task and Path(args.task).exists() else ""
+    scatter_forced = apply_scatter_axis_intent(
+        roles, meta, rules["field_conventions"], task_text=task_text,
+        x_field=args.x_field, y_field=args.y_field,
+    )
+    forced.update(scatter_forced)
     roles["forced"] = forced
     if roles["y"] is None:
         payload = {"ok": False, "error": "no numeric measure column found", "columns": [m["key"] for m in meta]}

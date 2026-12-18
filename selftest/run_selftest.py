@@ -13,9 +13,12 @@ inside the package makes the package-check fail by design.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
+import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -96,17 +99,35 @@ def one_run(data: Path, case_id: str, work: Path, expect: str) -> dict:
 
 
 def check_input_validation() -> dict:
-    """Bad tables must fail before a chart is drawn; a pretty 2-row bar is not a result."""
+    """Only empty/pure-text/unreadable inputs fail; valid small and summary tables draw."""
     from run_case import run
 
-    cases = {
-        "two_rows": ("group,value\nA,1\nB,2\n", "insufficient_data"),
-        "one_column": ("value\n1\n2\n3\n", "insufficient_data"),
+    invalid_cases = {
+        "empty_table": ("group,value\n", "empty_table"),
+        "blank_file": ("   \n", "empty_table"),
         "non_numeric": ("group,value\nA,low\nB,high\nC,medium\n", "case_input_invalid"),
-        "duplicate_index": ("index,group,value\n1,A,1\n1,B,2\n2,A,3\n2,B,4\n", "case_input_invalid"),
+    }
+    wide_header = "group," + ",".join(f"m{i}" for i in range(1, 21))
+    wide_rows = []
+    for group, shift in (("A", 0.0), ("B", 1.5)):
+        for row in range(1, 7):
+            wide_rows.append(group + "," + ",".join(
+                str(round((row + shift) * i * 0.1, 2)) for i in range(1, 21)))
+    valid_cases = {
+        "two_rows": "group,value\nA,1\nB,2\n",
+        "one_column": "value\n1\n2\n3\n",
+        "duplicate_index": "index,group,value\n1,A,1\n1,B,2\n2,A,3\n2,B,4\n",
+        "unit_difference": "sample,mass_kg,mass_g\nA,1.2,1200\nB,2.4,2400\nA,1.5,1500\nB,2.1,2100\n",
+        "wide_table": wide_header + "\n" + "\n".join(wide_rows) + "\n",
+        "long_labels": (
+            "group,value\n"
+            "This_is_a_very_long_category_label_with_many_words_alpha_beta_gamma,10\n"
+            "A_second_extremely_long_group_label_for_wrapping_test,20\n"
+            "第三组非常非常长的中文标签用于换行与字体兼容检查,30\n"
+            "第四组非常非常长的中文标签用于换行与字体兼容检查,40\n"),
     }
     results = {}
-    for name, (text, expected) in cases.items():
+    for name, (text, expected) in invalid_cases.items():
         folder = Path(tempfile.mkdtemp(prefix=f"a-bad-{name}-"))
         data = folder / "data.csv"
         data.write_text(text, encoding="utf-8")
@@ -116,10 +137,118 @@ def check_input_validation() -> dict:
             "status": result.get("status"),
             "codes": codes,
             "expected_code": expected,
-            "pass": result.get("status") in ("failed", "partial") and expected in codes,
+            "pass": result.get("status") == "failed" and expected in codes,
             "result": str(folder / "out" / "result.json"),
         }
         shutil.rmtree(folder, ignore_errors=True)
+    for name, text in valid_cases.items():
+        folder = Path(tempfile.mkdtemp(prefix=f"a-valid-{name}-"))
+        data = folder / "data.csv"
+        data.write_text(text, encoding="utf-8")
+        result = run(None, None, str(data), folder / "out")
+        codes = [item.get("code") for item in result.get("anomalies", [])]
+        figure = result.get("figure") or {}
+        verification = read_json(folder / "out" / "verification.json") if (folder / "out" / "verification.json").exists() else {}
+        qc = read_json(folder / "out" / "work" / "qc.json") if (folder / "out" / "work" / "qc.json").exists() else {}
+        results[name] = {
+            "status": result.get("status"),
+            "checks_summary": (result.get("checks") or {}).get("checks_summary"),
+            "codes": codes,
+            "verification_verdict": verification.get("overall", {}).get("verdict"),
+            "verification_checks": len(verification.get("checks", [])),
+            "expected": "ok with figure and independent verification pass",
+            "pass": (result.get("status") == "ok"
+                     and bool(figure.get("vector"))
+                     and qc.get("verdict") == "pass"
+                     and verification.get("overall", {}).get("verdict") == "pass"
+                     and not any(code in ("empty_table", "case_input_invalid", "insufficient_data")
+                                 for code in codes)),
+            "result": str(folder / "out" / "result.json"),
+        }
+        shutil.rmtree(folder, ignore_errors=True)
+    return {"cases": results, "pass": all(item["pass"] for item in results.values())}
+
+
+def check_vector_text_policy() -> dict:
+    """PDF `vector_text` failure remains blocking; SVG text diagnostics are warnings only."""
+    import run_case as rc
+
+    real_run = subprocess.run
+    data = CASES / "case_normal.csv"
+
+    def strip_svg_text(folder: Path) -> None:
+        svg = next((folder / "figures").glob("*.svg"))
+        text = svg.read_text(encoding="utf-8")
+        svg.write_text(re.sub(r"<text\b[^>]*>.*?</text>\s*", "", text, flags=re.S), encoding="utf-8")
+
+    def strip_font_family(folder: Path) -> None:
+        svg = next((folder / "figures").glob("*.svg"))
+        svg.write_text(svg.read_text(encoding="utf-8").replace("font-family", "font-xfamily"), encoding="utf-8")
+
+    def inject_type3(folder: Path) -> None:
+        pdf = next((folder / "figures").glob("*.pdf"))
+        pdf.write_bytes(pdf.read_bytes() + b"\n% /Type3\n")
+
+    variants = {
+        "normal_control": (None, True, "ok", [], []),
+        "svg_no_text": (strip_svg_text, True, "ok", ["svg_text_missing"], []),
+        "svg_no_font_family": (strip_font_family, True, "ok", ["svg_font_family_missing"], []),
+        "pdf_type3": (inject_type3, False, "partial", [], ["vector_text"]),
+    }
+    results = {}
+    for name, (mutate, expect_pass, expect_status, expect_warnings, expect_failed) in variants.items():
+        with tempfile.TemporaryDirectory(prefix=f"a-vector-{name}-") as tmp:
+            out = Path(tmp) / "out"
+            def patched(cmd, *args, _mutate=mutate, _out=out, **kwargs):
+                proc = real_run(cmd, *args, **kwargs)
+                if proc.returncode == 0 and _mutate is not None and any(
+                        str(part).endswith("render_figure.py") for part in cmd):
+                    _mutate(_out)
+                return proc
+            rc.subprocess.run = patched
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    run_rc = rc.main(["--data", str(data), "--outdir", str(out)])
+            finally:
+                rc.subprocess.run = real_run
+            result = read_json(out / "result.json")
+            qc = read_json(out / "work" / "qc.json")
+            verification = read_json(out / "verification.json") if (out / "verification.json").exists() else {}
+            png = next((out / "figures").glob("*.png"))
+            strict_out = Path(tmp) / "qc_strict.json"
+            env = dict(os.environ)
+            env["PYTHONDONTWRITEBYTECODE"] = "1"
+            strict_proc = real_run(
+                [sys.executable, str(SCRIPTS / "qc.py"), "--spec", str(out / "work" / "figure_spec.json"),
+                 "--data", str(data), "--figure", str(png), "--out", str(strict_out), "--strict"],
+                capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
+            vector = next((item for item in qc.get("checks", []) if item.get("id") == "vector_text"), {})
+            warning_codes = [item.get("code") for item in qc.get("warnings", [])]
+            failed_ids = qc.get("checks_failed", [])
+            verification_verdict = verification.get("overall", {}).get("verdict")
+            expect_verify = "pass" if expect_pass else "fail"
+            ok = (run_rc == 0
+                  and result.get("status") == expect_status
+                  and (qc.get("verdict") == "pass") == expect_pass
+                  and (strict_proc.returncode == 0) == expect_pass
+                  and all(code in warning_codes for code in expect_warnings)
+                  and all(cid in failed_ids for cid in expect_failed)
+                  and (vector.get("status") == "pass") == expect_pass
+                  and verification_verdict == expect_verify)
+            results[name] = {
+                "run_case_rc": run_rc,
+                "status": result.get("status"),
+                "qc_verdict": qc.get("verdict"),
+                "qc_strict_rc": strict_proc.returncode,
+                "vector_text_status": vector.get("status"),
+                "verification_verdict": verification_verdict,
+                "verification_warnings": [item.get("code") for item in
+                                          verification.get("overall", {}).get("warnings", [])],
+                "checks_failed": failed_ids,
+                "warning_codes": warning_codes,
+                "audit_vector_text": qc.get("audit", {}).get("vector_text"),
+                "pass": ok,
+            }
     return {"cases": results, "pass": all(item["pass"] for item in results.values())}
 
 
@@ -204,6 +333,7 @@ def main(argv=None) -> int:
     after = {"files": len(after_files), "bytes": sum(path.stat().st_size for path in after_files)}
     task_profile = check_task_profile()
     input_validation = check_input_validation()
+    vector_text_policy = check_vector_text_policy()
     out_inside = out_path.resolve().is_relative_to(ROOT.resolve())
     package_unchanged = before == after and after["files"] == 50 and not out_inside
     report = {
@@ -216,17 +346,20 @@ def main(argv=None) -> int:
         "branches": branches,
         "task_profile": task_profile,
         "input_validation": input_validation,
+        "vector_text_policy": vector_text_policy,
         "results": results,
         "verdict": "pass" if (summary["cases_ok"] == summary["cases"] and
                               summary["deterministic_cases"] == summary["cases"] and
                               all(b["ok"] for b in branches.values()) and task_profile["pass"]
-                              and input_validation["pass"] and package_unchanged) else "fail",
+                              and input_validation["pass"] and vector_text_policy["pass"]
+                              and package_unchanged) else "fail",
     }
     out_path.parent.mkdir(parents=True, exist_ok=True)
     write_json(out_path, report)
     print(json.dumps({"ok": report["verdict"] == "pass", "summary": summary,
                       "package_unchanged": package_unchanged, "task_profile": task_profile["pass"],
                       "input_validation": input_validation["pass"],
+                      "vector_text_policy": vector_text_policy["pass"],
                       "files": after["files"], "bytes": after["bytes"], "out": str(out_path)},
                      ensure_ascii=False))
     return 0 if report["verdict"] == "pass" else 1

@@ -1,6 +1,6 @@
 {
   "root": ".",
-  "total_bytes": 382827,
+  "total_bytes": 444241,
   "checks": [
     {
       "id": "file_count",
@@ -25,7 +25,7 @@
       "name": "package total <= 2 MB",
       "status": "pass",
       "detail": {
-        "bytes": 382827
+        "bytes": 444241
       },
       "severity": "P0"
     },
@@ -92,7 +92,7 @@
         "has_frontmatter": true,
         "name": "research-figure-render",
         "description_chars": 127,
-        "bytes": 7883,
+        "bytes": 8177,
         "max_bytes": 8192,
         "extra_keys": []
       },
@@ -101,7 +101,7 @@
   ],
   "findings": {
     "file_count": 50,
-    "total_bytes": 382827,
+    "total_bytes": 444241,
     "binary": [],
     "symlinks": [],
     "credentials": [],
@@ -115,7 +115,7 @@
     "has_frontmatter": true,
     "name": "research-figure-render",
     "description_chars": 127,
-    "bytes": 7883,
+    "bytes": 8177,
     "max_bytes": 8192,
     "extra_keys": []
   },

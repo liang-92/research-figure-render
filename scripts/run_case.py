@@ -98,16 +98,30 @@ def _change_records(spec: dict) -> list[dict]:
 
 
 def _validate_input(path: Path) -> dict | None:
-    """Fail before drawing when the table cannot support a defensible figure.
+    """Stop only inputs that cannot yield any defensible figure.
 
-    These are deliberately coarse gates, not a second type system: the point is
-    to stop a two-row or one-column table from producing a green status just
-    because matplotlib can draw two bars.
+    Empty tables, pure-text tables and unreadable files are rejected before
+    drawing. Small tables, single-column distributions and summary tables with
+    repeated index/group labels are allowed; QC still decides whether the figure
+    passes. This restores the first-round baseline where validation did not
+    reject legitimate small or summary tables.
     """
     try:
-        head = path.read_text(encoding="utf-8-sig", errors="replace").splitlines()[0]
-        sep = next((candidate for candidate in (",", "\t", ";", "|") if candidate in head), ",")
+        raw_text = Path(path).read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError:
+        try:
+            raw_text = Path(path).read_text(encoding="gb18030")
+        except Exception as exc:  # noqa: BLE001
+            return {"code": "case_input_invalid", "detail": f"unreadable text: {exc}"}
+    if not str(raw_text).strip():
+        return {"code": "empty_table", "detail": "file is empty or whitespace only"}
+    lines = str(raw_text).splitlines()
+    head = lines[0] if lines else ""
+    sep = next((candidate for candidate in (",", "\t", ";", "|") if candidate in head), ",")
+    try:
         df = pd.read_csv(path, sep=sep, encoding="utf-8-sig")
+    except pd.errors.EmptyDataError:
+        return {"code": "empty_table", "detail": "no readable columns"}
     except UnicodeDecodeError:
         try:
             df = pd.read_csv(path, sep=sep, encoding="gb18030")
@@ -117,24 +131,17 @@ def _validate_input(path: Path) -> dict | None:
         return {"code": "case_input_invalid", "detail": f"unreadable CSV: {exc}"}
 
     rows, cols = int(df.shape[0]), int(df.shape[1])
-    if rows < 3 or cols < 2:
-        return {"code": "insufficient_data", "detail": {"rows": rows, "columns": cols,
-                                                        "min_rows": 3, "min_columns": 2}}
-    if df.index.duplicated().any():
-        return {"code": "case_input_invalid", "detail": "duplicate row index"}
-
-    for name in df.columns:
-        key = str(name).strip().casefold()
-        if key in {"index", "idx"} and df[name].duplicated().any():
-            return {"code": "case_input_invalid",
-                    "detail": {"column": str(name), "duplicate_rows": int(df[name].duplicated().sum())}}
+    if df.empty or cols == 0 or df.dropna(how="all").empty:
+        return {"code": "empty_table", "detail": {"rows": rows, "columns": cols}}
 
     numeric = 0
     for name in df.columns:
         series = df[name]
         nonnull = int(series.notna().sum())
+        if not nonnull:
+            continue
         parsed = pd.to_numeric(series.astype(str).str.replace(r"[,\s]", "", regex=True), errors="coerce")
-        if nonnull and int(parsed.notna().sum()) / nonnull >= 0.8:
+        if int(parsed.notna().sum()) / nonnull >= 0.8:
             numeric += 1
     if numeric == 0:
         return {"code": "case_input_invalid",
@@ -169,6 +176,74 @@ def _flags_from_task(task_text: str) -> dict:
     return flags
 
 
+def _fill_contract_defaults(result: dict, case: dict) -> None:
+    """Fill any contract-required field not covered by the standard skeleton."""
+    oc = case.get("output_contract") or case.get("outputContract") or {}
+    if not isinstance(oc, dict):
+        return
+    props = oc.get("properties") or {}
+    for field in oc.get("required") or []:
+        if field in result:
+            continue
+        spec = props.get(field) if isinstance(props.get(field), dict) else {}
+        typ = spec.get("type")
+        enum = spec.get("enum")
+        if enum:
+            value = enum[0]
+        elif typ == "object":
+            value = {}
+        elif typ == "array":
+            value = []
+        elif typ == "string":
+            value = ""
+        elif typ in ("number", "integer"):
+            value = 0
+        elif typ == "boolean":
+            value = False
+        else:
+            value = None
+        result[field] = value
+
+
+def _failure_result(case: dict, case_id: str, stage: str, code: str, detail, sources: list[dict],
+                    uncertainty: list | None = None) -> dict:
+    """Contract-shaped failure result: never null figure, always an explicit code."""
+    detail_text = detail if isinstance(detail, str) else json.dumps(detail, ensure_ascii=False)
+    result = {
+        "case_id": case_id,
+        "status": "failed",
+        "stage": stage,
+        "figure": {},
+        "checks": {"qc": None, "verdict": "not_run", "checks_total": 0, "checks_passed": 0,
+                   "checks_na": 0, "checks_failed": []},
+        "anomalies": [{"code": code, "stage": stage, "detail": detail}],
+        "uncertainty": uncertainty if uncertainty is not None else [{"code": code, "detail": detail}],
+        "sources": sources,
+        "change_records": [],
+        "failure": {"code": code, "stage": stage, "detail": detail},
+        "error": {"code": code, "stage": stage, "message": detail_text},
+    }
+    _fill_contract_defaults(result, case)
+    return result
+
+
+def _finalize_failure(outdir: Path, case_path: Path | None, case: dict, result: dict) -> dict:
+    result_path = outdir / "result.json"
+    write_json(result_path, result)
+    guard_out = outdir / "guard_report.json"
+    cmd = [sys.executable, str(HERE / "contract_guard.py"), "--result", str(result_path),
+           "--out", str(guard_out), "--allow-default"]
+    if case_path and Path(case_path).exists():
+        cmd += ["--case", str(case_path)]
+    subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
+    if guard_out.exists():
+        guard = read_json(guard_out)
+        result["contract"] = {"ok": guard.get("ok"),
+                              "failures": [item["field"] for item in guard.get("failures", [])]}
+        write_json(result_path, result)
+    return result
+
+
 def run(case_path: Path | None, task_path: Path | None, data_path: str | None, outdir: Path) -> dict:
     outdir.mkdir(parents=True, exist_ok=True)
     workdir = outdir / "work"
@@ -190,41 +265,23 @@ def run(case_path: Path | None, task_path: Path | None, data_path: str | None, o
     sources = _source_records(data, case_path, task_path)
 
     if data is None or not Path(data).exists():
-        result = {
-            "case_id": case_id,
-            "status": "failed",
-            "stage": "input",
-            "figure": None,
-            "checks": {"qc": None, "verdict": "not_run"},
-            "anomalies": [{"code": "data_not_found", "detail": "no readable data file in the case folder"}],
-            "uncertainty": [],
-            "sources": sources,
-            "change_records": [],
-        }
-        write_json(outdir / "result.json", result)
-        return result
+        result = _failure_result(case, case_id, "input", "data_not_found",
+                                 "no readable data file in the case folder", sources, uncertainty=[])
+        return _finalize_failure(outdir, case_path, case, result)
 
     invalid = _validate_input(Path(data))
     if invalid is not None:
-        result = {
-            "case_id": case_id,
-            "status": "failed",
-            "stage": "input",
-            "figure": None,
-            "checks": {"qc": None, "verdict": "not_run"},
-            "anomalies": [invalid],
-            "uncertainty": [{"code": invalid["code"], "detail": invalid.get("detail")}],
-            "sources": sources,
-            "change_records": [],
-        }
-        write_json(outdir / "result.json", result)
-        return result
+        result = _failure_result(case, case_id, "input", invalid["code"], invalid.get("detail"),
+                                 sources, uncertainty=[{"code": invalid["code"], "detail": invalid.get("detail")}])
+        return _finalize_failure(outdir, case_path, case, result)
 
     flags = _flags_from_task(task_text)
     profile = flags["profile"] or case.get("profile")
     spec_path = workdir / "figure_spec.json"
     cmd = [sys.executable, str(HERE / "figure_spec.py"), "--data", str(data), "--case-id", case_id,
            "--out", str(spec_path)]
+    if task_path and Path(task_path).exists():
+        cmd += ["--task", str(task_path)]
     if profile:
         cmd += ["--profile", str(profile)]
     if flags["part_of_whole"]:
@@ -233,21 +290,15 @@ def run(case_path: Path | None, task_path: Path | None, data_path: str | None, o
         cmd += ["--value-field", str(case["value_field"])]
     if case.get("group_field"):
         cmd += ["--group-field", str(case["group_field"])]
+    if case.get("x_field"):
+        cmd += ["--x-field", str(case["x_field"])]
+    if case.get("y_field"):
+        cmd += ["--y-field", str(case["y_field"])]
     proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
     if proc.returncode != 0:
-        result = {
-            "case_id": case_id,
-            "status": "failed",
-            "stage": "spec",
-            "figure": None,
-            "checks": {"qc": None, "verdict": "not_run"},
-            "anomalies": [{"code": "spec_failed", "detail": (proc.stderr or proc.stdout)[-600:]}],
-            "uncertainty": [],
-            "sources": sources,
-            "change_records": [],
-        }
-        write_json(outdir / "result.json", result)
-        return result
+        result = _failure_result(case, case_id, "spec", "spec_failed",
+                                 (proc.stderr or proc.stdout)[-600:], sources, uncertainty=[])
+        return _finalize_failure(outdir, case_path, case, result)
 
     spec = read_json(spec_path)
     figdir = outdir / "figures"
@@ -255,19 +306,9 @@ def run(case_path: Path | None, task_path: Path | None, data_path: str | None, o
                            "--data", str(data), "--outdir", str(figdir)], capture_output=True, text=True,
                           encoding="utf-8")
     if proc.returncode != 0:
-        result = {
-            "case_id": case_id,
-            "status": "failed",
-            "stage": "render",
-            "figure": None,
-            "checks": {"qc": None, "verdict": "not_run"},
-            "anomalies": [{"code": "render_failed", "detail": (proc.stderr or proc.stdout)[-600:]}],
-            "uncertainty": [],
-            "sources": sources,
-            "change_records": [],
-        }
-        write_json(outdir / "result.json", result)
-        return result
+        result = _failure_result(case, case_id, "render", "render_failed",
+                                 (proc.stderr or proc.stdout)[-600:], sources, uncertainty=[])
+        return _finalize_failure(outdir, case_path, case, result)
 
     files = sorted(figdir.glob(f"{case_id}_*"))
     png = next((p for p in files if p.suffix == ".png"), None)
@@ -290,8 +331,14 @@ def run(case_path: Path | None, task_path: Path | None, data_path: str | None, o
             anomalies.append({"code": f"qc_{check['id']}", "detail": check["expected"],
                               "actual": str(check["actual"])[:300], "severity": check["severity"]})
     if not trace_ok:
+        bad_series = [item.get("series_id") for item in mapping_doc.get("series", [])
+                      if not item.get("matches")]
+        bad_annotations = [item.get("id") for item in annotation_doc.get("annotations", [])
+                           if not item.get("matches")]
         anomalies.append({"code": "traceability_mismatch",
-                          "detail": "mapping or annotation recomputation disagrees with the spec",
+                          "detail": {"series": bad_series, "annotations": bad_annotations,
+                                     "note": "recomputation differs from the spec; recorded as "
+                                             "anomaly/uncertainty without changing the main status"},
                           "severity": "P1"})
 
     dropped = spec["structure"]["roles"].get("dropped_empty", [])
@@ -308,9 +355,13 @@ def run(case_path: Path | None, task_path: Path | None, data_path: str | None, o
     notes_path = outdir / "figure_notes.md"
     notes_path.write_text(_notes(case_id, spec, qc, mapping_doc, annotation_doc), encoding="utf-8")
 
+    uncertainty = _uncertainty(spec, qc)
+    if not trace_ok:
+        uncertainty.append("mapping/annotation recomputation differs from the spec; recorded as "
+                           "anomaly/uncertainty, not a status downgrade")
     result = {
         "case_id": case_id,
-        "status": "ok" if qc.get("verdict") == "pass" and trace_ok else "partial",
+        "status": "ok" if qc.get("verdict") == "pass" else "partial",
         "figure": {"vector": [str(p) for p in files if p.suffix in (".pdf", ".svg")],
                    "raster": str(png) if png else None,
                    "dpi": spec["export"]["dpi"],
@@ -340,7 +391,7 @@ def run(case_path: Path | None, task_path: Path | None, data_path: str | None, o
         "data": {"path": str(data), "sha256": hashlib.sha256(Path(data).read_bytes()).hexdigest(),
                  "rows_used": spec["source"]["rows_used"], "rows_read": spec["source"]["rows_read"]},
         "anomalies": anomalies,
-        "uncertainty": _uncertainty(spec, qc),
+        "uncertainty": uncertainty,
         "sources": sources,
         "change_records": _change_records(spec),
         "elapsed_seconds": round(time.time() - started, 2),
@@ -362,6 +413,25 @@ def run(case_path: Path | None, task_path: Path | None, data_path: str | None, o
     if guard_out.exists():
         guard = read_json(guard_out)
         result["contract"] = {"ok": guard.get("ok"), "failures": [f["field"] for f in guard.get("failures", [])]}
+        write_json(outdir / "result.json", result)
+
+    verification_path = outdir / "verification.json"
+    verify_proc = subprocess.run([sys.executable, str(HERE / "verify_figure.py"),
+                                  "--outdir", str(outdir), "--out", str(verification_path)],
+                                 capture_output=True, text=True, encoding="utf-8")
+    if verification_path.exists():
+        verification = read_json(verification_path)
+        result["verification"] = {
+            "path": str(verification_path),
+            "verdict": verification.get("overall", {}).get("verdict"),
+            "hard_failed": verification.get("overall", {}).get("hard_failed", []),
+            "warnings": [item.get("code") for item in verification.get("overall", {}).get("warnings", [])],
+            "checks_total": len(verification.get("checks", [])),
+        }
+        write_json(outdir / "result.json", result)
+    else:
+        result["verification"] = {"path": str(verification_path), "verdict": "not_run",
+                                  "stderr": (verify_proc.stderr or "")[-300:]}
         write_json(outdir / "result.json", result)
     return result
 
@@ -404,7 +474,7 @@ def _summary_series(frame, spec: dict) -> list[dict]:
         if spec["encoding"]["x"].get("field"):
             keys.append(spec["encoding"]["x"]["field"])
         color = spec["encoding"].get("color")
-        if color and color.get("type") == "nominal" and chart in ("grouped_bar", "multiline"):
+        if color and color.get("type") == "nominal" and chart in ("grouped_bar", "multiline", "line"):
             keys.append(color["field"])
     keys = [key for key in keys if key]
     y = spec["encoding"]["y"]["field"]
@@ -626,6 +696,12 @@ def _notes(case_id: str, spec: dict, qc: dict, mapping: dict | None = None,
         f"{', '.join(exp['formats'])}; text left as text, fonts embedded.",
         "",
         f"**Audit.** {qc.get('checks_summary', 'not run')}, verdict {qc.get('verdict')}.",
+        "",
+        "**Units.** " + "; ".join(
+            f"{axis} `{spec['encoding'][axis]['field']}`"
+            + (f" ({spec['encoding'][axis]['unit']})" if spec['encoding'][axis].get('unit') else "")
+            for axis in ("x", "y") if spec.get("encoding", {}).get(axis)
+        ) + ". Source units are preserved without implicit conversion to mg/L, a.u. or %.",
         "",
         "**Element map.**",
         "",

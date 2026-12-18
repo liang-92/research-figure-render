@@ -19,7 +19,7 @@
 - 位图：PNG @300 dpi，用于审阅与预览。
 - 可选：TIFF（LZW 压缩），给坚持要 TIFF 的期刊。
 
-`qc#vector_text` 检查 PDF 里没有 `/Type3`（文字未被转成轮廓）、存在 `/Font`、字体子类型是 `Type0 / CIDFontType2 / TrueType / Type42` 之一。
+`qc#vector_text` 以 PDF 为阻断面：检查 PDF 里没有 `/Type3`（文字未被转成轮廓）、存在 `/Font`、字体子类型是 `Type0 / CIDFontType2 / TrueType / Type42` 之一；SVG 的 `<text>` / `font-family` 扫描只写入 `qc.json` 的 `warnings` / `audit` 作为非阻断诊断，不改变 `verdict` 与顶层 `status`。
 
 ## 字体
 

@@ -1,5 +1,56 @@
 # CHANGELOG
 
+## 0.1.14 — 2026-12-18
+
+v0.8.9：最终复核 P1 修复；50 个文件。
+
+- `scripts/figure_spec.py`、`rules/field_conventions.yaml`：整数 time 列先识别时间语义，命中 time+numeric 输出 line（保留 multiline 多系列行为）；名义 group 保留为颜色/series；新增 `data_dictionary` 与 `axis_mapping`，按 case/task 与数据字典绑定散点 x=剂量(mg, linear)、y=响应(%, linear)，连续轴不再标 categorical。
+- `scripts/run_case.py`、`scripts/render_figure.py`、`scripts/qc.py`：失败出口经契约骨架输出 `figure={}`、全部必填字段与明确 failure code；支持 numeric time 折线渲染；`figure_notes.md` 明示源单位保留与不换算策略。
+- `rules/chart_selection.yaml`：同步散点轴语义说明；既有 PDF-only 阻断与 SVG 非阻断诊断保持不变。
+
+## 0.1.13 — 2026-12-17
+
+v0.8.8：提升轮补齐独立图稿核验、边界覆盖与五维差距审计；50 个文件。
+
+- 新增 `scripts/verify_figure.py`：只读输出目录的 `result.json`、`figure_spec.json`、`qc.json`、`figure_mapping.json`、`annotation_sources.json` 与 PDF/SVG/PNG，独立复核 14 项并写 `out/verification.json`；`run_case.py` 在 `contract_guard` 后自动调用，把 verdict/失败项回填 `result.json#verification`。
+- 合并腾位：删除自动生成的 `selftest/COVERAGE.md`，`scripts/run_coverage.py` 改为把 `COVERAGE.md` 写到包外 `OUT_DIR`；保持 50 文件上限。
+- `selftest/run_selftest.py`：`check_input_validation` 扩展为 3 个负例 + 6 个正例（新增单位差异、20 列宽表、长标签），正例要求 `status=ok`、QC pass 且 `verification=pass`；`check_vector_text_policy` 同时断言 verification verdict，SVG 变体 pass、PDF `/Type3` fail。
+- `scripts/baseline_compare.py`：对照产物记录 `artifact_fingerprints`（文件名/字节/SHA256/像素/DPI）并把 `raw_output` 收敛为 basename，避免临时绝对路径成为唯一凭据；重跑 `gain_report.json`。
+- `RUBRIC.md`：改为五维差距审计（已有证据/缺失证据/对应文件/`result.json` 字段 + GitHub 另加项），并列出边界覆盖表；`README.md`、`SUBMISSION.md`、`SKILL.md`、`examples/README.md` 同步。
+
+### 实测
+
+- 示例 case：`run_case.py` rc=0、`status=ok`、QC `18 pass / 5 na / 0 fail`、verification 14/14 pass。
+- 6 个合法边界（two_rows、one_column、duplicate_index、unit_difference、wide_table、long_labels）均 `status=ok` 且 verification pass；3 个无效输入均 `status=failed`。
+
+## 0.1.12 — 2026-12-17
+
+v0.8.7：矢量文本检查恢复 PDF-only 阻断，SVG 文本扫描降为非阻断诊断；50 个文件 / 397339 字节。
+
+- `scripts/qc.py#vector_text`：检查状态只由 PDF 决定（无 `/Type3`、有 `/Font` 且嵌入字体子类型）；SVG 的 `<text>` 与 `font-family` 扫描写入顶层 `warnings`（`svg_text_missing` / `svg_font_family_missing`，`blocking=false`）与 `audit.vector_text`，不进入 `checks_failed`，不改变 `verdict` 与 `run_case` 顶层 `status`；PDF 真异常仍按原规则 fail。
+- `selftest/run_selftest.py#check_vector_text_policy`：新增 4 个定向变体（正常、SVG 无 `<text>`、SVG 无 `font-family`、PDF 注入 `/Type3`）；前两者要求 `status=ok`、QC pass、`--strict` rc=0 且 warnings 记录对应诊断；PDF 异常要求 QC fail、`status=partial`、`--strict` rc=1。
+- `SKILL.md`、`SUBMISSION.md`、`RUBRIC.md`、`references/export-spec.md`、`README.md` 同步 PDF 阻断 / SVG 诊断非阻断口径与版本；`compliance.json` 按最终文件重算。
+
+### 实测
+
+- 自测：4 案例 × 3 轮通过，`vector_text_policy=true`，`package_unchanged=true`，包内 50 文件。
+- 定向用例：`normal_control`、`svg_no_text`、`svg_no_font_family` 均 `status=ok`、QC `verdict=pass`、`--strict` rc=0；`pdf_type3` 为 `status=partial`、QC `verdict=fail`、`--strict` rc=1、`checks_failed=[vector_text]`。
+
+## 0.1.11 — 2026-12-17
+
+v0.8.6：恢复第一轮高分版本的主状态语义，保留证据补充；50 个文件 / 389344 字节。
+
+- `scripts/run_case.py#_validate_input`：只拦截空表、空白/不可解析文件、纯文本（无数值列）与缺少数值度的输入，写 `empty_table` / `case_input_invalid` 并 `status=failed`；不再因少于 3 行、少于 2 列、重复 index/idx 判死，合法小表、单列分布与汇总表继续出图。
+- `scripts/run_case.py`：主状态恢复为 `ok if qc.verdict == "pass" else "partial"`，移除 `trace_ok` 对 status 的强制降级；`traceability_mismatch` 保留 `figure_mapping.json` / `annotation_sources.json` 重算比对，并写入 anomaly（含失败 series/annotation 列表）与 uncertainty，不强制 partial。只有无法产出图件才 failed。
+- `selftest/run_selftest.py#check_input_validation`：改为 3 个负例（empty_table、blank_file、non_numeric）+ 3 个正例（two_rows、one_column、duplicate_index）；正例断言 `status in (ok, partial)`、已产出矢量/位图、且不含输入拦截 anomaly。
+- `SKILL.md`、`RUBRIC.md`、`USAGE.md`、`SUBMISSION.md`、`README.md`、`defect_log.md` 同步主状态/输入校验/溯源语义与版本；`compliance.json` 按最终文件重算。
+- 与 v0.7.2（第一轮平台实测对应的基线包）对比：恢复 `status` 只由出图与 QC 决定；保留 v0.8.x 新增的 mapping/annotation/contract/示例 case 等低风险证据，不改图型规则与输出三格式。
+
+### 实测
+
+- 示例 case：`python scripts/run_case.py --case examples/example_case.json --outdir <包外>` rc=0、`status=ok`、`checks_summary=18 pass / 5 na / 0 fail`；`contract_guard.py` rc=0、8 字段全过。
+- 4 案例 × 3 轮自测 rc=0，`package_unchanged=true`，包内 50 文件；输入校验正例 `two_rows`/`one_column`/`duplicate_index` 均 `status=ok` 且出图，负例 `empty_table`/`blank_file`/`non_numeric` 均 `status=failed`。
+
 ## 0.1.10 — 2026-12-16
 
 v0.8.5：示例目录补可复跑的 case JSON 与输出契约；包仍 50 个文件。

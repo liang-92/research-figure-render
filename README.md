@@ -1,5 +1,7 @@
 # research-figure-render
 
+版本：v0.8.9（代码 0.1.14，2026-12-18）；50 个文件，合计 444241 字节（433.8 KB）。
+
 从原始数据表到可投稿图件的技能包。核心主张只有一句：**图上的每个像素都由表里的数字和一份外置规则算出来，不靠模型临场判断。**
 
 ## 为什么不是"让模型画一张图"
@@ -21,7 +23,8 @@ research-figure-render/
 ├── innovation.md                 # 三条创新点：基础做法 / 本包做法 / 证据位置
 ├── defect_log.md                 # 本轮自查发现并修掉的缺陷
 ├── scripts/
-│   ├── run_case.py               # 单一入口：case → spec → render → qc → result.json → guard
+│   ├── run_case.py               # 单一入口：case → spec → render → qc → result.json → guard → verify
+│   ├── verify_figure.py          # 独立图稿核验：只读产物，写 verification.json（14 项）
 │   ├── figure_spec.py            # 读表、推断类型、选图型、算标注，产出规格
 │   ├── render_figure.py          # 只按规格绘制，不重算不放纵
 │   ├── theme.py                  # 字体链、色板、灰度与色觉审计、导出
@@ -83,21 +86,25 @@ python selftest/run_selftest.py --out "${TMPDIR:-/tmp}/a-selftest/report.json"
 
 如果显式把 `--out` 指到包内，自测会检测到 `report_inside_package=true` 并判 fail，这是预期行为。
 
-自测覆盖 four cases × three runs：normal、multiline、edge、fault。每个案例检查 `status=ok`、图型与预期一致、QC 无失败项、三次 PNG 哈希一致；另读取 `coverage_matrix.json`（12/12 图型）与 `prohibitions_report.json`（7/7 硬禁用触发）。
+自测覆盖 four cases × three runs：normal、multiline、edge、fault。每个案例检查 `status=ok`、图型与预期一致、QC 无失败项、三次 PNG 哈希一致；另读取 `coverage_matrix.json`（12/12 图型）与 `prohibitions_report.json`（7/7 硬禁用触发），并运行 `check_vector_text_policy` 定向用例：SVG 缺 `<text>` 或缺 `font-family` 时 `status=ok`、QC verdict 仍 pass，PDF 注入 `/Type3` 异常时 QC fail、`status=partial`；四个变体都同时确认 `verification.json` 状态。`check_input_validation` 覆盖 3 个负例（空表/空白/非数值）和 6 个正例（2 行、单列、重复 index、单位差异、20 列宽表、长标签），正例必须 `status=ok` 且独立核验 `pass`。
 
 QC 的 23 项检查按 `pass / na / fail` 三元组记录：`na` 表示该检查对当前图型不适用（无误差线、无显著性字母、单系列无图例、未开启决定性复跑等），不计入通过率分母，也不等于失败。
 
-## 实测结果（本机，2026-12-14）
+## 实测结果（本机，2026-12-17）
 
 | 项目 | 结果 | 证据 |
 | --- | --- | --- |
 | 自测 | 4 案例 × 3 轮全部通过，PNG 哈希三轮一致，包内仍 50 文件 | `python selftest/run_selftest.py --out "%TEMP%/a-selftest/report.json"`（报告写到包外） |
+| 主状态语义 | 只有无法出图才 `failed`；已出图且 QC 通过为 `status=ok`；traceability mismatch 只写 anomaly/uncertainty，不强制 `partial` | `scripts/run_case.py`；自测 4 案例均 `status=ok` |
+| 输入校验 | 空表/空白/非数值拦截；2 行、单列数值、重复 index、单位差异、20 列宽表、长标签均 `status=ok` 且独立核验 `pass` | `selftest/run_selftest.py#check_input_validation` |
+| 独立图稿核验 | `run_case.py` 末尾自动调用 `verify_figure.py`，写 `out/verification.json` 并回填 `result.json#verification`；正常示例 14/14 pass | `scripts/verify_figure.py`；`examples/` 实测输出 |
+| 矢量文本诊断 | PDF 异常仍阻断 QC；SVG 缺 `<text>` 或缺 `font-family` 只写 `warnings` / `audit`，`status=ok` 且 `verification=pass` | `selftest/run_selftest.py#check_vector_text_policy`；`scripts/qc.py#vector_text` |
 | 示例 case | `examples/example_case.json` 运行 `status=ok` 并出图；`contract_guard.py` rc=0（8 字段全过） | `examples/README.md`；`examples/example_case.json#output_contract` |
 | 逐元素核对 | normal 18、multiline 17、edge 13、fault 18 项通过，`checks_failed` 全为 0 | `result.json#checks` |
 | 同输入对照（逐项） | `gain_report.json#cases[].baseline.items` 与 `.skill.items` 是十项布尔，可直接逐项复算；不写手工汇总的四项计数 | `gain_report.json`；复跑 `python scripts/baseline_compare.py --cases selftest/cases --out "%TEMP%/a-gain/gain_report.json" --workdir "%TEMP%/a-gain/work"` |
 | 图型覆盖 | 12 种图型 12/12 有 case 且 QC pass | `selftest/coverage_matrix.json` |
 | 硬禁用 | 7 条各触发 1 次，诚实规格 0 误报 | `selftest/prohibitions_report.json` |
-| 打包合规 | 50 个文件、合计 382827 字节（373.9 KB），P0/P1 清零才提交 | `compliance.json` |
+| 打包合规 | 50 个文件、合计 444241 字节（433.8 KB），P0/P1 清零才提交 | `compliance.json` |
 
 数字来自脚本输出，未手写。
 

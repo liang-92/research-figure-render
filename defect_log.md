@@ -18,9 +18,11 @@
 | D12 | P2 | 热图缺测格渲染成白色，与低值几乎同色 | 首版未设 `cmap.set_bad` | `set_bad("#D9D9D9")`，图内加 "grey = no observation"，图注写缺测格数 | edge 案例 9/44 格灰底并计入 anomalies |
 | D13 | P1 | 带 `task.md` 跑正规案例时 `status=partial`，`qc export_resolution` 报 200 dpi | `_flags_from_task` 对 `slide` 做子串匹配，任务文本里的 `Office/slide/diagram` 误触发 `slide` profile（200 dpi） | 只认显式 `profile:` 或“单栏/双栏/通栏”；`Office/slide/diagram` 不再改 profile | 三官方案例带 task：300 dpi、`status=ok`；selftest `task_profile=true` |
 | D14 | P1 | `result.json` 缺 `sources`、`change_records`，平台契约字段不全 | 旧结果只有 `case_id/status/uncertainty`，没有输入 hash 和清洗记录 | 新增 `sources`（data/case/task 的路径、字节、SHA256）与 `change_records`（读取行数、丢空列、缺失格）；失败路径同样保留 | `contract_guard.py` 默认 8 字段全 ok；iris 实跑 8/8 通过 |
+| D15 | P0 | v0.8.4 输入校验一刀切：2 行、单列数值、重复 index 的合法表直接 `failed` | `_validate_input` 写死 `rows < 3 or cols < 2`、重复 index/idx 判 `case_input_invalid`；第二轮 P0 回退 | 只拦截空表/空白/纯文本/无数值列；合法小表、单列分布、汇总表继续出图 | 自测 3 负例 failed、3 正例均 `status=ok` 并出图 |
+| D16 | P1 | v0.8.0 起 `traceability_mismatch` 把 `status` 强制降 `partial`，QC 通过的正常图件也被降级 | `run_case.py` 写 `ok if qc.verdict == "pass" and trace_ok else "partial"` | 主状态只看 QC；mismatch 保留 anomaly + uncertainty；`traceability` 证据字段不删 | 示例/自测/真实案例均 `status=ok`，mapping/annotation all_match=true |
 
 ## 复测口径
 
 - 每条缺陷修完后跑同一组命令：`selftest/run_selftest.py --runs 3`、`baseline_compare.py`、`compliance_check.py`。
 - 只有"命令输出 + 报告文件"同时成立才算闭环，目视"看起来好了"不算。
-- 当前状态：P0 4 条全部清零，P1 6 条全部清零，P2 3 条中两条（D11 时间轴、D12 缺测灰底）已修，D09 已修；唯一未做的是图例位置在数据密集时的自动避让，列为已知体验问题，写进 `LIMITS.md`。
+- 当前状态：P0 4 条全部清零，P1 6 条全部清零，P2 3 条中两条（D11 时间轴、D12 缺测灰底）已修，D09 已修；v0.8.6 追加 D15（P0 输入校验回退）与 D16（P1 溯源差异误降级）并已清零。唯一未做的是图例位置在数据密集时的自动避让，列为已知体验问题，写进 `LIMITS.md`。

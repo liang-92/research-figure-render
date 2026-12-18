@@ -333,8 +333,12 @@ def _render_line(fig, spec, data, rules):
         raise ValueError("line chart without a summary block; rebuild the spec")
 
     def series(rows, key_index):
-        ordered = sorted(rows, key=lambda r: pd.to_datetime(r["levels"][key_index]))
-        xs = [pd.to_datetime(r["levels"][key_index]) for r in ordered]
+        if spec["axes"]["x"].get("scale") == "datetime":
+            ordered = sorted(rows, key=lambda r: pd.to_datetime(r["levels"][key_index]))
+            xs = [pd.to_datetime(r["levels"][key_index]) for r in ordered]
+        else:
+            ordered = sorted(rows, key=lambda r: float(r["levels"][key_index]))
+            xs = [float(r["levels"][key_index]) for r in ordered]
         ys = [r["centre"] for r in ordered]
         lower = [max(r["centre"] - r["lower"], 0.0) for r in ordered]
         upper = [max(r["upper"] - r["centre"], 0.0) for r in ordered]

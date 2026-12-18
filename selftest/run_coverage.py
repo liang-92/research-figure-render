@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = ROOT / "selftest" / "fixtures" / "coverage_fixtures.json"
 OUT_DIR = Path(tempfile.mkdtemp(prefix="bohrium-a-coverage-"))
 MATRIX_JSON = ROOT / "selftest" / "coverage_matrix.json"
-MATRIX_MD = ROOT / "selftest" / "COVERAGE.md"
+MATRIX_MD = OUT_DIR / "COVERAGE.md"
 
 
 def materialise() -> Path:

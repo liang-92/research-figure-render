@@ -46,7 +46,7 @@ python scripts/run_case.py \
 }
 ```
 
-`status` 三档：`ok`（核对全过）、`partial`（出图但核对有 fail）、`failed`（某段没跑通，`stage` 指出在哪）。
+`status` 三档：`ok`（已出图且核对全过；辅助重算差异只记 anomaly/uncertainty，不降级）、`partial`（出图但 QC 有 fail）、`failed`（无法出图或输入不可解析，`stage` 指出在哪）。
 
 ## 2. 分步执行
 

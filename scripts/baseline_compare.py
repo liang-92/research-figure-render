@@ -54,6 +54,27 @@ def sha(path: Path) -> str:
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+def _artifact(path: Path | str | None, fmt: str | None = None) -> dict | None:
+    if path is None:
+        return None
+    path = Path(path)
+    if not path.exists():
+        return None
+    entry = {"file": path.name, "bytes": path.stat().st_size, "sha256": sha(path)}
+    if fmt:
+        entry["format"] = fmt
+    if path.suffix.lower() == ".png":
+        try:
+            from PIL import Image
+            with Image.open(path) as im:
+                entry["pixel"] = list(im.size)
+                dpi = im.info.get("dpi")
+                entry["dpi_meta"] = list(dpi) if isinstance(dpi, (tuple, list)) else dpi
+        except Exception:
+            pass
+    return entry
+
+
 def naive_render(data: Path, outdir: Path) -> dict:
     """What an off-the-shelf agent does: groupby, pandas .plot, savefig, done."""
     outdir.mkdir(parents=True, exist_ok=True)
@@ -157,13 +178,17 @@ def audit_naive(result: dict) -> dict:
     got["machine_readable_qc"] = False
     evidence["machine_readable_qc"] = "no qc artifact"
     return {"score": _score(got), "items": got, "evidence": evidence,
-            "wall_seconds": result.get("seconds"), "raw_output": result.get("png"),
+            "wall_seconds": result.get("seconds"), "raw_output": Path(result["png"]).name,
+            "raw_output_type": "baseline_naive_png",
+            "artifact_fingerprints": [_artifact(result["png"], "png")] if result.get("ok") else [],
             "output_completeness": {"formats": ["png"] if result.get("ok") else [], "expected": ["png", "pdf", "svg"],
                             "rate": 0.333 if result.get("ok") else 0.0},
             "annotation_correctness": {"passed": 0, "applicable": 6, "rate": 0.0,
                                        "checked": ["axis_labels", "bar_values", "error_bar",
                                                    "significance", "n_reported", "caption"]},
-            "manual_steps": 4}
+            "manual_steps": 4,
+            "manual_actions": ["read_csv_and_guess_types", "groupby_mean", "plot_bar_default",
+                               "save_png_only"]}
 
 
 def audit_skill(result: dict) -> dict:
@@ -206,15 +231,20 @@ def audit_skill(result: dict) -> dict:
     applicable = [q for q in annotation_checks if q.get("status") != "na"]
     passed = [q for q in applicable if q.get("status") == "pass"]
     formats = [f["format"] for f in result["meta"]["files"]]
+    fingerprints = [_artifact(f.get("path"), f.get("format")) for f in result["meta"]["files"]
+                    if f.get("path")]
     return {"score": _score(got), "items": got, "evidence": evidence,
-            "wall_seconds": result.get("seconds"), "raw_output": result.get("figure"),
+            "wall_seconds": result.get("seconds"), "raw_output": Path(result["figure"]).name,
+            "raw_output_type": "skill_png_with_pdf_svg",
+            "artifact_fingerprints": [item for item in fingerprints if item],
             "qc_report": result.get("qc"),
             "output_completeness": {"formats": formats, "expected": ["png", "pdf", "svg"],
                                     "rate": round(len({"png", "pdf", "svg"} & set(formats)) / 3, 3)},
             "annotation_correctness": {"passed": len(passed), "applicable": len(applicable),
                                        "rate": round(len(passed) / len(applicable), 3) if applicable else None,
                                        "checked": annotation_ids},
-            "manual_steps": 3}
+            "manual_steps": 3,
+            "manual_actions": ["confirm_spec_and_tonality", "confirm_audit_verdict", "paste_figure_notes"]}
 
 
 def _score(items: dict) -> int:
@@ -290,8 +320,15 @@ def compare(cases_dir: Path, workdir: Path) -> dict:
             "same_machine": True,
             "same_checklist_and_weights": True,
             "raw_outputs_kept": [
-                {"path": r["baseline"].get("raw_output"), "path_type": "baseline"} for r in rows
-            ] + [{"path": r["skill"].get("raw_output"), "path_type": "skill"} for r in rows],
+                {"file": r["baseline"].get("raw_output"), "path_type": "baseline",
+                 "fingerprint": (r["baseline"].get("artifact_fingerprints") or [None])[0]} for r in rows
+            ] + [
+                {"file": r["skill"].get("raw_output"), "path_type": "skill",
+                 "fingerprints": r["skill"].get("artifact_fingerprints")} for r in rows
+            ],
+            "fingerprint_note": "raw artifacts live in a temporary workdir outside the package; "
+                                "sizes, sha256 and pixel/dpi metadata are recorded here so the comparison "
+                                "can be checked without absolute temporary paths",
             "skill_uses_only_declared_rules": rules["export_spec"]["default_profile"],
         },
     }

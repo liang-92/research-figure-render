@@ -18,11 +18,21 @@ role_synonyms:
     - day
     - week
     - month
+    - year
+    - hour
+    - minute
+    - second
+    - elapsed
+    - timepoint
+    - time_point
     - 日期
     - 时间
+    - 采样时间
+    - 观测时间
     - 天
     - 周
     - 月
+    - 年
   id_key:
     - id
     - sample_id
@@ -82,6 +92,63 @@ measure_priority:
 
 # Unit patterns recognised inside a header, e.g. "浓度(mg/L)".
 unit_pattern: '[(（]\s*([^)）]{1,20})\s*[)）]\s*$'
+
+# Numeric columns whose semantic name or unit denotes time must be classified as
+# time before the generic numeric branch, so integer time points still reach the
+# line/multiline family and keep nominal series as colour.
+time_units:
+  - s
+  - sec
+  - second
+  - seconds
+  - min
+  - minute
+  - minutes
+  - h
+  - hr
+  - hour
+  - hours
+  - d
+  - day
+  - days
+  - week
+  - weeks
+  - month
+  - months
+  - year
+  - years
+
+# Scatter orientation hints. When a two-continuous-variable scatter is selected,
+# task text, explicit case fields and this dictionary bind independent x first
+# and dependent response y second (both continuous axes stay linear).
+axis_semantics:
+  scatter_x:
+    - dose
+    - dosage
+    - concentration
+    - concentration_level
+    - x
+    - independent
+    - predictor
+    - 剂量
+    - 给药剂量
+    - 浓度
+    - 自变量
+  scatter_y:
+    - response
+    - effect
+    - outcome
+    - inhibition
+    - viability
+    - score
+    - y
+    - dependent
+    - 响应
+    - 效应
+    - 反应
+    - 抑制率
+    - 存活率
+    - 因变量
 
 # Type inference thresholds
 type_inference:

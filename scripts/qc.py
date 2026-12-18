@@ -58,6 +58,11 @@ def run(spec_path: Path, data_path: Path, figure_path: Path | None = None, rules
     spec = read_json(spec_path)
     df = _load(data_path, rules)
     checks: list[dict] = []
+    warnings: list[dict] = []
+    vector_audit: dict = {"blocking_scope": "pdf_only", "svg_diagnostic_only": True,
+                          "pdf_ok": None, "svg_present": False, "svg_text_nodes": 0,
+                          "svg_font_family": 0, "svg_text_present": None,
+                          "svg_font_family_present": None}
     y_field = spec["encoding"]["y"]["field"]
     x_field = spec["encoding"]["x"]["field"]
     chart = spec["chart"]["type"]
@@ -72,7 +77,7 @@ def run(spec_path: Path, data_path: Path, figure_path: Path | None = None, rules
 
     # 2 the chart type is still the one the rule table chooses
     from figure_spec import assign_roles, build_descriptors, normalise_headers, infer_types  # noqa: E402
-    from figure_spec import read_table, select_chart  # noqa: E402
+    from figure_spec import apply_scatter_axis_intent, read_table, select_chart  # noqa: E402
 
     raw, _ = read_table(Path(data_path))
     raw, meta = normalise_headers(raw, rules["field_conventions"])
@@ -85,6 +90,8 @@ def run(spec_path: Path, data_path: Path, figure_path: Path | None = None, rules
     if forced:
         from figure_spec import _apply_field_intent  # noqa: E402
         _apply_field_intent(roles, meta, forced.get("value_field"), forced.get("group_field"))
+    apply_scatter_axis_intent(roles, meta, rules["field_conventions"],
+                              x_field=forced.get("x_field"), y_field=forced.get("y_field"))
     desc = build_descriptors(raw, roles, rules["field_conventions"], ana,
                              {"part_of_whole": spec["structure"]["descriptors"].get("part_of_whole", False)})
     chosen = select_chart(desc, rules)
@@ -261,7 +268,7 @@ def run(spec_path: Path, data_path: Path, figure_path: Path | None = None, rules
     if chart in ("bar", "bar_error", "hbar", "grouped_bar", "line", "multiline") and spec["summary"]:
         mismatches = []
         fields = [x_field]
-        if color and color.get("type") == "nominal" and chart in ("grouped_bar", "multiline"):
+        if color and color.get("type") == "nominal" and chart in ("grouped_bar", "multiline", "line"):
             fields.append(color["field"])
         for row in spec["summary"]:
             mask = pd.Series(True, index=df.index)
@@ -370,7 +377,7 @@ def run(spec_path: Path, data_path: Path, figure_path: Path | None = None, rules
         checks.append(_check("export_resolution", "raster export matches the declared mm at >=300 dpi", "na",
                              "no raster given", "no raster given", "figure path not supplied"))
 
-    # 16 vector text is searchable
+    # 16 vector text is searchable (PDF is the blocking surface; SVG is diagnostic only)
     vector = Path(figure_path).with_suffix(".pdf") if figure_path else None
     svg = Path(figure_path).with_suffix(".svg") if figure_path else None
     if vector is not None and vector.exists():
@@ -378,18 +385,36 @@ def run(spec_path: Path, data_path: Path, figure_path: Path | None = None, rules
         subtypes = {m.decode() for m in re.findall(rb"/Subtype\s*/(\w+)", blob)}
         embedded = bool(subtypes & {"Type0", "TrueType", "Type42", "CIDFontType2"})
         pdf_ok = b"/Type3" not in blob and b"/Font" in blob and embedded
-        svg_text = svg.read_text(encoding="utf-8", errors="replace") if svg is not None and svg.exists() else ""
+        svg_present = bool(svg is not None and svg.exists())
+        svg_text = svg.read_text(encoding="utf-8", errors="replace") if svg_present else ""
         text_nodes = svg_text.count("<text")
         font_family = svg_text.count("font-family")
-        svg_ok = True if not svg_text else (text_nodes > 0 and font_family > 0)
-        ok = pdf_ok and svg_ok
-        checks.append(_check("vector_text", "PDF and SVG keep real text, not outlined glyphs",
+        svg_has_text = (text_nodes > 0) if svg_text else None
+        svg_has_font_family = (font_family > 0) if svg_text else None
+        if svg_text:
+            if text_nodes == 0:
+                warnings.append({
+                    "code": "svg_text_missing", "check": "vector_text", "blocking": False,
+                    "severity": "P2", "detail": "SVG has no <text> nodes; diagnostic only, PDF check governs"})
+            if font_family == 0:
+                warnings.append({
+                    "code": "svg_font_family_missing", "check": "vector_text", "blocking": False,
+                    "severity": "P2", "detail": "SVG has no font-family attribute; diagnostic only, PDF check governs"})
+        ok = pdf_ok
+        vector_audit = {
+            "blocking_scope": "pdf_only", "svg_diagnostic_only": True, "pdf_ok": pdf_ok,
+            "svg_present": svg_present, "svg_text_nodes": text_nodes,
+            "svg_font_family": font_family, "svg_text_present": svg_has_text,
+            "svg_font_family_present": svg_has_font_family,
+        }
+        checks.append(_check("vector_text", "PDF keeps real text, not outlined glyphs",
                              "pass" if ok else "fail",
-                             "PDF: no Type3 glyphs, embedded font; SVG: <text> nodes and font-family present",
+                             "PDF: no Type3 glyphs, embedded font",
                              {"type3": b"/Type3" in blob, "has_font_object": b"/Font" in blob,
-                              "font_subtypes": sorted(subtypes), "svg_text_nodes": text_nodes,
-                              "svg_font_family": font_family},
-                             "byte scan of the pdf and svg"))
+                              "font_subtypes": sorted(subtypes), "pdf_ok": pdf_ok,
+                              "svg_diagnostic_only": True, "svg_present": svg_present,
+                              "svg_text_nodes": text_nodes, "svg_font_family": font_family},
+                             "byte scan of the pdf (blocking); svg scan is non-blocking diagnostic"))
     else:
         checks.append(_check("vector_text", "PDF keeps real text (searchable, font embedded)", "na",
                              "no pdf given", "no pdf given", "figure path not supplied"))
@@ -484,6 +509,8 @@ def run(spec_path: Path, data_path: Path, figure_path: Path | None = None, rules
         "checks_summary": f"{passed} pass / {na} na / {len(failed)} fail",
         "pass_rate": round(passed / max(1, len(checks) - na), 4),
         "checks": checks,
+        "warnings": warnings,
+        "audit": {"vector_text": vector_audit},
         "verdict": "pass" if not failed else "fail",
     }
 

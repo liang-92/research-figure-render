@@ -1,6 +1,6 @@
 # SUBMISSION
 
-版本：提交版 v0.8.5（对应代码版本 0.1.10，2026-12-16 冻结）；50 个文件，合计 382827 字节（373.9 KB）。
+版本：提交版 v0.8.9（对应代码版本 0.1.14，2026-12-18 冻结）；50 个文件，合计 444241 字节（433.8 KB）。
 
 ## 一、好任务
 
@@ -10,23 +10,29 @@
 
 ## 二、好作品
 
+**恢复第一轮主状态语义。** 只有无法生成图件（输入缺失/不可解析、空表、纯文本、无数值列）才 `status=failed`；已生成 PDF/SVG/PNG 且 QC 通过的正常用例必须 `status=ok`。`traceability_mismatch`、数据到图形映射或标注重算差异只写 anomaly 与 uncertainty，不强制把主状态降为 `partial`。输入校验不再用“少于 3 行/少于 2 列/重复 index”一刀切，合法小表、单列分布与汇总表继续出图，由 QC 判定。
+
 **规则外置。** 图型选择在 `rules/chart_selection.yaml`：13 条带优先级的规则、7 条硬禁用（无序分类不饼图、时间序列不并列柱、多变量不塞单轴、柱图不截断基线、截断 y 轴不标注、双 y 轴无说明、连续量彩虹色阶）。字号、栏宽、dpi、正态性阈值、显著性校正都在 yaml 中。
 
 **规格是契约。** `figure_spec.json` 同时保存结果和理由：规则 id、每条子句的实际值、轴范围算法、误差线定义、检验方法、字母分配。渲染器只读规格，不重算。
 
-**核对是产物。** `qc.json` 有 23 项检查，每项带 expected / actual / evidence。矢量文本一项同时扫 PDF 与 SVG：PDF 不得有 `/Type3`、必须有嵌入字体；SVG 必须有 `<text>` 与 `font-family`。色差判定只有 CIEDE2000 dE00 ≥ 10.0 一个口径，CIE76 仅打印参考；`#878787` dE00 9.82 判 fail、`#888888` dE00 10.189 判 pass。实现按 Sharma/Wu/Dalal 2005 公式，自证 34/34 测试对，最大偏差 4.95e-5。
+**核对是产物。** `qc.json` 有 23 项检查，每项带 expected / actual / evidence。矢量文本一项以 PDF 为阻断面：PDF 不得有 `/Type3`、必须有嵌入字体；SVG 的 `<text>` 与 `font-family` 扫描只作为非阻断诊断写入 `warnings` / `audit`，不改变 QC verdict 与顶层 `status`。色差判定只有 CIEDE2000 dE00 ≥ 10.0 一个口径，CIE76 仅打印参考；`#878787` dE00 9.82 判 fail、`#888888` dE00 10.189 判 pass。实现按 Sharma/Wu/Dalal 2005 公式，自证 34/34 测试对，最大偏差 4.95e-5。
 
-**本轮新增两份可核验文件。** `out/figure_mapping.json` 逐系列记录 x / y / colour 列、聚合方式（mean / median / identity / count / mean_by_cell）、样本数、中心与区间，并从原始表重算比对。`out/annotation_sources.json` 逐条记录误差线、样本量、显著性字母、分箱、缺失格、轴范围的来源路径与重算值。任一 mismatch 会把 `result.status` 置为 `partial` 并写 `traceability_mismatch`，不静默出图。`reports/traceability-sample.json` 是 iris 案例的完整样例，3 个系列、8 条标注全部 `matches=true`。
+**溯源证据保留。** `out/figure_mapping.json` 逐系列记录 x / y / colour 列、聚合方式、样本数、中心与区间，并从原始表重算比对；`out/annotation_sources.json` 逐条记录误差线、样本量、显著性字母、分箱、缺失格、轴范围的来源路径与重算值。任一 mismatch 写 `traceability_mismatch` anomaly 与 uncertainty，但不改变主状态（主状态仍由 QC 决定）。`reports/traceability-sample.json` 是 iris 案例的完整样例，3 个系列、8 条标注全部 `matches=true`。
 
-配套：`contract_guard.py` 保证 `result.json` 字段齐全；`compliance_check.py` 保证打包不踩线；`baseline_compare.py` 用同一检查表评两条路径，两组原始产物都保留。`examples/example_case.json` 是包内可直接复跑的 case JSON：`data_path` 指向同目录 `example_case.csv`，`output_contract` 覆盖 `result.json` 必备字段，运行后 `guard_report.json` 全部 `ok`。
+**独立图稿核验。** `scripts/verify_figure.py` 只读输出目录中的 `result.json`、`figure_spec.json`、`qc.json`、`figure_mapping.json`、`annotation_sources.json` 与 PDF/SVG/PNG 重新推导 14 项核验（文件齐全、PNG 哈希、PDF 无 `/Type3` 且字体嵌入、SVG 文本诊断非阻断、DPI/像素、QC 对齐、映射表与图内标注表、字体/配色/标签、notes、源数据哈希），写 `out/verification.json` 并在 `result.json#verification` 回填 verdict；正常示例 14/14 pass，`contract_guard` 与 QC 仍独立运行。
+
+配套：`contract_guard.py` 保证 `result.json` 字段齐全；`compliance_check.py` 保证打包不踩线；`baseline_compare.py` 用同一检查表评两条路径，对照产物除 basename 外记录字节、SHA256、像素与 DPI 指纹，临时目录不成为唯一凭据。`examples/example_case.json` 是包内可直接复跑的 case JSON：`data_path` 指向同目录 `example_case.csv`，`output_contract` 覆盖 `result.json` 必备字段，运行后 `guard_report.json` 全部 `ok`。五维差距审计（已有证据/缺失证据/对应文件/result.json 字段）见 `RUBRIC.md`。
 
 ## 三、好效果
 
-本机 2026-12-16 实测；命令在包内，运行输出写到包外临时目录，包内清单不因自测改变：
+本机 2026-12-17 实测；命令在包内，运行输出写到包外临时目录，包内清单不因自测改变：
 
 | 项目 | 结果 | 证据 |
 | --- | --- | --- |
 | 自测四案例 | 4/4 `status=ok`，PNG 哈希三轮一致，包内仍 50 文件 | `python selftest/run_selftest.py --out "%TEMP%/a-selftest/report.json"`（报告在包外） |
+| 输入校验正/负例 | 空表/空白文件/非数值仍 `failed`；2 行、单列数值、重复 index、单位差异、20 列宽表、长标签均出图、`status=ok` 且独立核验 `pass` | `selftest/run_selftest.py#check_input_validation` |
+| 独立图稿核验 | 示例 normal 14/14 pass；SVG 文本变体不降级；PDF `/Type3` 仍阻断 | `scripts/verify_figure.py`；`selftest/run_selftest.py#check_vector_text_policy` |
 | 示例 case | `examples/example_case.json` 运行 `status=ok` 并出图；`contract_guard.py` rc=0（8 字段全过） | `examples/README.md`、`examples/example_case.json#output_contract` |
 | 真实案例 | concrete / iris / wine 均 `status=ok`；QC 13 pass / 10 na / 0 fail、18 pass / 5 na / 0 fail、18 pass / 5 na / 0 fail | `reports/real-cases.md#运行结果2026-12-15` |
 | 逐元素核对 | normal 18 pass / 5 na / 0 fail；multiline 17 pass / 6 na / 0 fail；edge 13 pass / 10 na / 0 fail；fault 18 pass / 5 na / 0 fail | `selftest/run_selftest.py` 输出 |

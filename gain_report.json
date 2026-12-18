@@ -92,8 +92,25 @@
           "deterministic": "no RNG in the default path",
           "machine_readable_qc": "no qc artifact"
         },
-        "wall_seconds": 0.551,
-        "raw_output": "C:\\Users\\王亮\\AppData\\Local\\Temp\\a-gain-final\\baseline\\normal\\naive.png",
+        "wall_seconds": 0.312,
+        "raw_output": "naive.png",
+        "raw_output_type": "baseline_naive_png",
+        "artifact_fingerprints": [
+          {
+            "file": "naive.png",
+            "bytes": 8600,
+            "sha256": "a20e9d5dae49883d291545474883b65d63660e1a5901c192fac257760bbf206f",
+            "format": "png",
+            "pixel": [
+              400,
+              300
+            ],
+            "dpi_meta": [
+              99.9998,
+              99.9998
+            ]
+          }
+        ],
         "output_completeness": {
           "formats": [
             "png"
@@ -118,7 +135,13 @@
             "caption"
           ]
         },
-        "manual_steps": 4
+        "manual_steps": 4,
+        "manual_actions": [
+          "read_csv_and_guess_types",
+          "groupby_mean",
+          "plot_bar_default",
+          "save_png_only"
+        ]
       },
       "skill": {
         "score": 90,
@@ -156,9 +179,38 @@
           "deterministic": "na",
           "machine_readable_qc": 23
         },
-        "wall_seconds": 26.037,
-        "raw_output": "C:\\Users\\王亮\\AppData\\Local\\Temp\\a-gain-final\\skill\\normal\\figures\\normal_bar_error.png",
-        "qc_report": "C:\\Users\\王亮\\AppData\\Local\\Temp\\a-gain-final\\skill\\normal\\normal_qc.json",
+        "wall_seconds": 14.355,
+        "raw_output": "normal_bar_error.png",
+        "raw_output_type": "skill_png_with_pdf_svg",
+        "artifact_fingerprints": [
+          {
+            "file": "normal_bar_error.pdf",
+            "bytes": 25768,
+            "sha256": "831c0603450232b8b1ab3733aa2beb6b2226d63b93e3d0abae39231d1bc7555d",
+            "format": "pdf"
+          },
+          {
+            "file": "normal_bar_error.svg",
+            "bytes": 11862,
+            "sha256": "ba33a114d2bbae2a1452b59923016cdadb69ef8b7270854c90ebc530b4ee581b",
+            "format": "svg"
+          },
+          {
+            "file": "normal_bar_error.png",
+            "bytes": 28660,
+            "sha256": "613d191d6aa22face431533260d7e471b033354b65d66d0ca2d0a90bd70b9621",
+            "format": "png",
+            "pixel": [
+              1051,
+              708
+            ],
+            "dpi_meta": [
+              299.9994,
+              299.9994
+            ]
+          }
+        ],
+        "qc_report": "C:\\Users\\王亮\\AppData\\Local\\Temp\\a-v088-baseline-work\\skill\\normal\\normal_qc.json",
         "output_completeness": {
           "formats": [
             "pdf",
@@ -185,7 +237,12 @@
             "caption"
           ]
         },
-        "manual_steps": 3
+        "manual_steps": 3,
+        "manual_actions": [
+          "confirm_spec_and_tonality",
+          "confirm_audit_verdict",
+          "paste_figure_notes"
+        ]
       },
       "gain_points": 70
     },
@@ -229,8 +286,25 @@
           "deterministic": "no RNG in the default path",
           "machine_readable_qc": "no qc artifact"
         },
-        "wall_seconds": 0.294,
-        "raw_output": "C:\\Users\\王亮\\AppData\\Local\\Temp\\a-gain-final\\baseline\\edge\\naive.png",
+        "wall_seconds": 0.165,
+        "raw_output": "naive.png",
+        "raw_output_type": "baseline_naive_png",
+        "artifact_fingerprints": [
+          {
+            "file": "naive.png",
+            "bytes": 7127,
+            "sha256": "625fb25f6aa2af9e240f6f6d9a6440dc4c93928ac8cbacc9bb5aee7c6ace2289",
+            "format": "png",
+            "pixel": [
+              400,
+              300
+            ],
+            "dpi_meta": [
+              99.9998,
+              99.9998
+            ]
+          }
+        ],
         "output_completeness": {
           "formats": [
             "png"
@@ -255,7 +329,13 @@
             "caption"
           ]
         },
-        "manual_steps": 4
+        "manual_steps": 4,
+        "manual_actions": [
+          "read_csv_and_guess_types",
+          "groupby_mean",
+          "plot_bar_default",
+          "save_png_only"
+        ]
       },
       "skill": {
         "score": 85,
@@ -290,9 +370,38 @@
           "deterministic": "na",
           "machine_readable_qc": 23
         },
-        "wall_seconds": 28.431,
-        "raw_output": "C:\\Users\\王亮\\AppData\\Local\\Temp\\a-gain-final\\skill\\edge\\figures\\edge_heatmap_time.png",
-        "qc_report": "C:\\Users\\王亮\\AppData\\Local\\Temp\\a-gain-final\\skill\\edge\\edge_qc.json",
+        "wall_seconds": 15.162,
+        "raw_output": "edge_heatmap_time.png",
+        "raw_output_type": "skill_png_with_pdf_svg",
+        "artifact_fingerprints": [
+          {
+            "file": "edge_heatmap_time.pdf",
+            "bytes": 39633,
+            "sha256": "9fccb339ec6c06bd3cefc170ab723aee9adb9f7ba2b71f37d13d9b5aed429896",
+            "format": "pdf"
+          },
+          {
+            "file": "edge_heatmap_time.svg",
+            "bytes": 17396,
+            "sha256": "e39b645212f08b028877a42a3393b01a9c521c129251909edae3a88d3b8748d7",
+            "format": "svg"
+          },
+          {
+            "file": "edge_heatmap_time.png",
+            "bytes": 60623,
+            "sha256": "eaea0aacf5174957c4f0def80a9fa4664d0d543661a59b85610c9d281e09d62b",
+            "format": "png",
+            "pixel": [
+              1051,
+              708
+            ],
+            "dpi_meta": [
+              299.9994,
+              299.9994
+            ]
+          }
+        ],
+        "qc_report": "C:\\Users\\王亮\\AppData\\Local\\Temp\\a-v088-baseline-work\\skill\\edge\\edge_qc.json",
         "output_completeness": {
           "formats": [
             "pdf",
@@ -319,7 +428,12 @@
             "caption"
           ]
         },
-        "manual_steps": 3
+        "manual_steps": 3,
+        "manual_actions": [
+          "confirm_spec_and_tonality",
+          "confirm_audit_verdict",
+          "paste_figure_notes"
+        ]
       },
       "gain_points": 65
     },
@@ -363,8 +477,25 @@
           "deterministic": "no RNG in the default path",
           "machine_readable_qc": "no qc artifact"
         },
-        "wall_seconds": 0.2,
-        "raw_output": "C:\\Users\\王亮\\AppData\\Local\\Temp\\a-gain-final\\baseline\\fault\\naive.png",
+        "wall_seconds": 0.127,
+        "raw_output": "naive.png",
+        "raw_output_type": "baseline_naive_png",
+        "artifact_fingerprints": [
+          {
+            "file": "naive.png",
+            "bytes": 8550,
+            "sha256": "de3d5e0503dab451b07511e0a21ae78807b8f21e1a57012bb8968666ca30a48b",
+            "format": "png",
+            "pixel": [
+              400,
+              300
+            ],
+            "dpi_meta": [
+              99.9998,
+              99.9998
+            ]
+          }
+        ],
         "output_completeness": {
           "formats": [
             "png"
@@ -389,7 +520,13 @@
             "caption"
           ]
         },
-        "manual_steps": 4
+        "manual_steps": 4,
+        "manual_actions": [
+          "read_csv_and_guess_types",
+          "groupby_mean",
+          "plot_bar_default",
+          "save_png_only"
+        ]
       },
       "skill": {
         "score": 90,
@@ -427,9 +564,38 @@
           "deterministic": "na",
           "machine_readable_qc": 23
         },
-        "wall_seconds": 26.459,
-        "raw_output": "C:\\Users\\王亮\\AppData\\Local\\Temp\\a-gain-final\\skill\\fault\\figures\\fault_bar_error.png",
-        "qc_report": "C:\\Users\\王亮\\AppData\\Local\\Temp\\a-gain-final\\skill\\fault\\fault_qc.json",
+        "wall_seconds": 15.758,
+        "raw_output": "fault_bar_error.png",
+        "raw_output_type": "skill_png_with_pdf_svg",
+        "artifact_fingerprints": [
+          {
+            "file": "fault_bar_error.pdf",
+            "bytes": 26596,
+            "sha256": "86bb706dcb931a59f2078a8585c6aaa309ede1e0ae90624da25a40d7299b981f",
+            "format": "pdf"
+          },
+          {
+            "file": "fault_bar_error.svg",
+            "bytes": 10379,
+            "sha256": "350d9328f28e07f86a663a332932e930cc0849f1d346b9307ccda52718749ff1",
+            "format": "svg"
+          },
+          {
+            "file": "fault_bar_error.png",
+            "bytes": 22811,
+            "sha256": "fa21ff3d6f5b975f0a17fb9ef9e074b29dcd6d3a8b8555c73a6a0e83c84220b5",
+            "format": "png",
+            "pixel": [
+              1051,
+              708
+            ],
+            "dpi_meta": [
+              299.9994,
+              299.9994
+            ]
+          }
+        ],
+        "qc_report": "C:\\Users\\王亮\\AppData\\Local\\Temp\\a-v088-baseline-work\\skill\\fault\\fault_qc.json",
         "output_completeness": {
           "formats": [
             "pdf",
@@ -456,7 +622,12 @@
             "caption"
           ]
         },
-        "manual_steps": 3
+        "manual_steps": 3,
+        "manual_actions": [
+          "confirm_spec_and_tonality",
+          "confirm_audit_verdict",
+          "paste_figure_notes"
+        ]
       },
       "gain_points": 70
     }
@@ -471,8 +642,8 @@
   "efficiency": {
     "baseline_items_needing_manual_repair": 24,
     "skill_items_needing_manual_repair": 3,
-    "baseline_wall_seconds": 1.04,
-    "skill_wall_seconds": 80.93,
+    "baseline_wall_seconds": 0.6,
+    "skill_wall_seconds": 45.27,
     "baseline_annotation_correctness_mean": 0.0,
     "skill_annotation_correctness_mean": 1.0,
     "baseline_output_completeness_mean": 0.333,
@@ -487,30 +658,157 @@
     "same_checklist_and_weights": true,
     "raw_outputs_kept": [
       {
-        "path": "C:\\Users\\王亮\\AppData\\Local\\Temp\\a-gain-final\\baseline\\normal\\naive.png",
-        "path_type": "baseline"
+        "file": "naive.png",
+        "path_type": "baseline",
+        "fingerprint": {
+          "file": "naive.png",
+          "bytes": 8600,
+          "sha256": "a20e9d5dae49883d291545474883b65d63660e1a5901c192fac257760bbf206f",
+          "format": "png",
+          "pixel": [
+            400,
+            300
+          ],
+          "dpi_meta": [
+            99.9998,
+            99.9998
+          ]
+        }
       },
       {
-        "path": "C:\\Users\\王亮\\AppData\\Local\\Temp\\a-gain-final\\baseline\\edge\\naive.png",
-        "path_type": "baseline"
+        "file": "naive.png",
+        "path_type": "baseline",
+        "fingerprint": {
+          "file": "naive.png",
+          "bytes": 7127,
+          "sha256": "625fb25f6aa2af9e240f6f6d9a6440dc4c93928ac8cbacc9bb5aee7c6ace2289",
+          "format": "png",
+          "pixel": [
+            400,
+            300
+          ],
+          "dpi_meta": [
+            99.9998,
+            99.9998
+          ]
+        }
       },
       {
-        "path": "C:\\Users\\王亮\\AppData\\Local\\Temp\\a-gain-final\\baseline\\fault\\naive.png",
-        "path_type": "baseline"
+        "file": "naive.png",
+        "path_type": "baseline",
+        "fingerprint": {
+          "file": "naive.png",
+          "bytes": 8550,
+          "sha256": "de3d5e0503dab451b07511e0a21ae78807b8f21e1a57012bb8968666ca30a48b",
+          "format": "png",
+          "pixel": [
+            400,
+            300
+          ],
+          "dpi_meta": [
+            99.9998,
+            99.9998
+          ]
+        }
       },
       {
-        "path": "C:\\Users\\王亮\\AppData\\Local\\Temp\\a-gain-final\\skill\\normal\\figures\\normal_bar_error.png",
-        "path_type": "skill"
+        "file": "normal_bar_error.png",
+        "path_type": "skill",
+        "fingerprints": [
+          {
+            "file": "normal_bar_error.pdf",
+            "bytes": 25768,
+            "sha256": "831c0603450232b8b1ab3733aa2beb6b2226d63b93e3d0abae39231d1bc7555d",
+            "format": "pdf"
+          },
+          {
+            "file": "normal_bar_error.svg",
+            "bytes": 11862,
+            "sha256": "ba33a114d2bbae2a1452b59923016cdadb69ef8b7270854c90ebc530b4ee581b",
+            "format": "svg"
+          },
+          {
+            "file": "normal_bar_error.png",
+            "bytes": 28660,
+            "sha256": "613d191d6aa22face431533260d7e471b033354b65d66d0ca2d0a90bd70b9621",
+            "format": "png",
+            "pixel": [
+              1051,
+              708
+            ],
+            "dpi_meta": [
+              299.9994,
+              299.9994
+            ]
+          }
+        ]
       },
       {
-        "path": "C:\\Users\\王亮\\AppData\\Local\\Temp\\a-gain-final\\skill\\edge\\figures\\edge_heatmap_time.png",
-        "path_type": "skill"
+        "file": "edge_heatmap_time.png",
+        "path_type": "skill",
+        "fingerprints": [
+          {
+            "file": "edge_heatmap_time.pdf",
+            "bytes": 39633,
+            "sha256": "9fccb339ec6c06bd3cefc170ab723aee9adb9f7ba2b71f37d13d9b5aed429896",
+            "format": "pdf"
+          },
+          {
+            "file": "edge_heatmap_time.svg",
+            "bytes": 17396,
+            "sha256": "e39b645212f08b028877a42a3393b01a9c521c129251909edae3a88d3b8748d7",
+            "format": "svg"
+          },
+          {
+            "file": "edge_heatmap_time.png",
+            "bytes": 60623,
+            "sha256": "eaea0aacf5174957c4f0def80a9fa4664d0d543661a59b85610c9d281e09d62b",
+            "format": "png",
+            "pixel": [
+              1051,
+              708
+            ],
+            "dpi_meta": [
+              299.9994,
+              299.9994
+            ]
+          }
+        ]
       },
       {
-        "path": "C:\\Users\\王亮\\AppData\\Local\\Temp\\a-gain-final\\skill\\fault\\figures\\fault_bar_error.png",
-        "path_type": "skill"
+        "file": "fault_bar_error.png",
+        "path_type": "skill",
+        "fingerprints": [
+          {
+            "file": "fault_bar_error.pdf",
+            "bytes": 26596,
+            "sha256": "86bb706dcb931a59f2078a8585c6aaa309ede1e0ae90624da25a40d7299b981f",
+            "format": "pdf"
+          },
+          {
+            "file": "fault_bar_error.svg",
+            "bytes": 10379,
+            "sha256": "350d9328f28e07f86a663a332932e930cc0849f1d346b9307ccda52718749ff1",
+            "format": "svg"
+          },
+          {
+            "file": "fault_bar_error.png",
+            "bytes": 22811,
+            "sha256": "fa21ff3d6f5b975f0a17fb9ef9e074b29dcd6d3a8b8555c73a6a0e83c84220b5",
+            "format": "png",
+            "pixel": [
+              1051,
+              708
+            ],
+            "dpi_meta": [
+              299.9994,
+              299.9994
+            ]
+          }
+        ]
       }
     ],
+    "fingerprint_note": "raw artifacts live in a temporary workdir outside the package; sizes, sha256 and pixel/dpi metadata are recorded here so the comparison can be checked without absolute temporary paths",
     "skill_uses_only_declared_rules": "single_column"
   }
 }

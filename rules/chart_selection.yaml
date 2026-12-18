@@ -66,7 +66,7 @@ rules:
     when:
       n_numeric: "==2"
     chart: scatter
-    reason: "two continuous measures: scatter shows the joint distribution that a bar of means destroys"
+    reason: "two continuous measures: scatter with x/y bound from explicit case fields, task wording and the data dictionary; both axes stay linear"
 
   - id: bar_error
     when:
