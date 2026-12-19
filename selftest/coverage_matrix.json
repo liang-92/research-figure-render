@@ -2,6 +2,8 @@
   "ok": true,
   "charts_supported": 12,
   "charts_covered": 12,
+  "extra_cases": 3,
+  "cases_total": 15,
   "missing": [],
   "failing": [],
   "rows": [
@@ -9,6 +11,7 @@
       "chart": "bar",
       "case": "selftest/fixtures/coverage_fixtures.json#cov_bar",
       "purpose": "one nominal factor, 4 levels, no replicates",
+      "fixture_set": "core",
       "routed_chart": "bar",
       "routed": true,
       "qc_verdict": "pass",
@@ -16,7 +19,7 @@
       "checks_passed": 17,
       "checks_failed": [],
       "status": "ok",
-      "sha256_png": "298f4f9ed8aa98e4c2801a52d28aa0c78ab6cfa4ad260cc05a9f3aca5e2d67cf",
+      "sha256_png": "027e67c176769b52e529ccbda2c94fbee58ec1d648a5cd38ed48e1b36aca0a84",
       "size_mm": [
         89,
         60
@@ -27,6 +30,7 @@
       "chart": "bar_error",
       "case": "selftest/fixtures/coverage_fixtures.json#cov_bar_error",
       "purpose": "one nominal factor with 8 replicates per level",
+      "fixture_set": "core",
       "routed_chart": "bar_error",
       "routed": true,
       "qc_verdict": "pass",
@@ -34,7 +38,7 @@
       "checks_passed": 18,
       "checks_failed": [],
       "status": "ok",
-      "sha256_png": "500dfdf05b874e98997cc1c1846b0cc00fff651c2ffa0455c4b93b11b1d156da",
+      "sha256_png": "24fe508d4972b8d197bece56ac5721871dea99a2203f035da4d966c533d2d08c",
       "size_mm": [
         89,
         60
@@ -45,14 +49,15 @@
       "chart": "hbar",
       "case": "selftest/fixtures/coverage_fixtures.json#cov_hbar",
       "purpose": "one nominal factor with 9 levels, includes a negative value",
+      "fixture_set": "core",
       "routed_chart": "hbar",
       "routed": true,
       "qc_verdict": "pass",
       "checks_total": 23,
-      "checks_passed": 14,
+      "checks_passed": 16,
       "checks_failed": [],
       "status": "ok",
-      "sha256_png": "49f6a671ccb21535cc6bfd62530d8529123dd7abffbfccf1a9a2cc854eb2face",
+      "sha256_png": "844d655ca9ba865e17694faba94024a14f12501e89c4f2804bf8a62bfb84bc43",
       "size_mm": [
         89,
         60
@@ -63,6 +68,7 @@
       "chart": "grouped_bar",
       "case": "selftest/fixtures/coverage_fixtures.json#cov_grouped",
       "purpose": "two nominal factors, 6 cells",
+      "fixture_set": "core",
       "routed_chart": "grouped_bar",
       "routed": true,
       "qc_verdict": "pass",
@@ -70,7 +76,7 @@
       "checks_passed": 19,
       "checks_failed": [],
       "status": "ok",
-      "sha256_png": "38d96aabafeff954c6949fc53ae783d4450535d59dde8117f1d5d8a107342da4",
+      "sha256_png": "9f46c3b7a9f6688df98195e4b2ba839f8c5ec72a71eddfbd44f71a9d011b48bb",
       "size_mm": [
         89,
         60
@@ -81,6 +87,7 @@
       "chart": "heatmap",
       "case": "selftest/fixtures/coverage_fixtures.json#cov_heatmap",
       "purpose": "two nominal factors, 24 cells",
+      "fixture_set": "core",
       "routed_chart": "heatmap",
       "routed": true,
       "qc_verdict": "pass",
@@ -88,7 +95,7 @@
       "checks_passed": 15,
       "checks_failed": [],
       "status": "ok",
-      "sha256_png": "22e9887dccb532a8b70bb39dd4a3b176b1259ef6c03e68a975390124a04c6666",
+      "sha256_png": "e6be3ec8ffaf994b97377af6a31a2fabd52b190f70d6fabd71ede548a5d12708",
       "size_mm": [
         89,
         60
@@ -99,6 +106,7 @@
       "chart": "heatmap_time",
       "case": "selftest/fixtures/coverage_fixtures.json#cov_heatmap_time",
       "purpose": "7 treatments x 10 time points",
+      "fixture_set": "core",
       "routed_chart": "heatmap_time",
       "routed": true,
       "qc_verdict": "pass",
@@ -106,7 +114,7 @@
       "checks_passed": 13,
       "checks_failed": [],
       "status": "ok",
-      "sha256_png": "28f24742e9d4e3aa97af7d490daad79597d784a360860589a6f960b22e087450",
+      "sha256_png": "3bac3cc6d74cb8ae94062c97d94f8a87a2fe1d812261dfeeed26b59b7e699b49",
       "size_mm": [
         89,
         60
@@ -117,6 +125,7 @@
       "chart": "line",
       "case": "selftest/fixtures/coverage_fixtures.json#cov_line",
       "purpose": "one time series, no grouping",
+      "fixture_set": "core",
       "routed_chart": "line",
       "routed": true,
       "qc_verdict": "pass",
@@ -124,7 +133,7 @@
       "checks_passed": 15,
       "checks_failed": [],
       "status": "ok",
-      "sha256_png": "9bc4ec90ccd5e3cf70b9050a08614862f88c4a9abdcef3b18c98f456f790d8e9",
+      "sha256_png": "29c3564f81d4e56fbeaba785548734e0f19cf8b5aac1f8ff17e7a111396e0000",
       "size_mm": [
         89,
         60
@@ -135,6 +144,7 @@
       "chart": "multiline",
       "case": "selftest/fixtures/coverage_fixtures.json#cov_multiline",
       "purpose": "3 series over 5 time points",
+      "fixture_set": "core",
       "routed_chart": "multiline",
       "routed": true,
       "qc_verdict": "pass",
@@ -142,7 +152,7 @@
       "checks_passed": 17,
       "checks_failed": [],
       "status": "ok",
-      "sha256_png": "51bf5c3a382866262e9ee37bbd38f9cd67f516c11a705a5469da6183808161d2",
+      "sha256_png": "903254d4eee593cf6bfeb8cb9e5aadbee18034b6cd80d0c125d33f2f9de27518",
       "size_mm": [
         89,
         60
@@ -153,6 +163,7 @@
       "chart": "scatter",
       "case": "selftest/fixtures/coverage_fixtures.json#cov_scatter",
       "purpose": "two continuous measures",
+      "fixture_set": "core",
       "routed_chart": "scatter",
       "routed": true,
       "qc_verdict": "pass",
@@ -160,7 +171,7 @@
       "checks_passed": 13,
       "checks_failed": [],
       "status": "ok",
-      "sha256_png": "34842b05e359854a21c1660fe302c27885c75d834e476cd479a6d4436ceed9c6",
+      "sha256_png": "48d2edd0c04fd708b8bd3ac69bb3a49bd9d7c0d17fee7b37d276160ac8d51f55",
       "size_mm": [
         89,
         60
@@ -171,6 +182,7 @@
       "chart": "scatter_colour",
       "case": "selftest/fixtures/coverage_fixtures.json#cov_scatter_colour",
       "purpose": "two continuous measures plus a third continuous colour field",
+      "fixture_set": "core",
       "routed_chart": "scatter_colour",
       "routed": true,
       "qc_verdict": "pass",
@@ -178,7 +190,7 @@
       "checks_passed": 13,
       "checks_failed": [],
       "status": "ok",
-      "sha256_png": "f91cab1ca06896ae3b046eb9a613d5ae4689521ec36af4c951c2a37718495f5a",
+      "sha256_png": "260149ada25274e99e08996033bf2511a28f7b374237060731c697c5690c6ab8",
       "size_mm": [
         89,
         60
@@ -189,14 +201,15 @@
       "chart": "violin",
       "case": "selftest/fixtures/coverage_fixtures.json#cov_violin",
       "purpose": "one measure, 56 observations, no grouping",
+      "fixture_set": "core",
       "routed_chart": "violin",
       "routed": true,
       "qc_verdict": "pass",
       "checks_total": 23,
       "checks_passed": 15,
       "checks_failed": [],
-      "status": "ok",
-      "sha256_png": "36c822d0e6a7587328044e7a93ae38f41adbff408aa76336f926fca8896dc623",
+      "status": "partial",
+      "sha256_png": "7fa8c8e69c103e7077cbeb9f5f6af015e0d1dffb7ed2bc45a4994a0946cd1a9c",
       "size_mm": [
         89,
         60
@@ -207,6 +220,7 @@
       "chart": "histogram",
       "case": "selftest/fixtures/coverage_fixtures.json#cov_histogram",
       "purpose": "one measure, Freedman-Diaconis bins",
+      "fixture_set": "core",
       "routed_chart": "histogram",
       "routed": true,
       "qc_verdict": "pass",
@@ -214,7 +228,64 @@
       "checks_passed": 13,
       "checks_failed": [],
       "status": "ok",
-      "sha256_png": "daca2f0acf2665558c889817b962ccaffdd5789134edf1f170d68a3e458edef2",
+      "sha256_png": "089c23815acb4241a697f28e3aa7c1bb710a80afa6e040df703fe39e072a9b22",
+      "size_mm": [
+        89,
+        60
+      ],
+      "dpi": 300
+    },
+    {
+      "chart": "scatter",
+      "case": "selftest/fixtures/coverage_fixtures.json#cov_c1c2c3",
+      "purpose": "semantic-free headers c1/c2/c3",
+      "fixture_set": "extra",
+      "routed_chart": "scatter",
+      "routed": true,
+      "qc_verdict": "pass",
+      "checks_total": 23,
+      "checks_passed": 13,
+      "checks_failed": [],
+      "status": "ok",
+      "sha256_png": "93aefdadecb0a2693af4ae7ca8ebbbf38cbccc27601a2f3b1544f4ee31b199e0",
+      "size_mm": [
+        89,
+        60
+      ],
+      "dpi": 300
+    },
+    {
+      "chart": "multiline",
+      "case": "selftest/fixtures/coverage_fixtures.json#cov_datetime",
+      "purpose": "ISO datetime with hours, 3 groups",
+      "fixture_set": "extra",
+      "routed_chart": "multiline",
+      "routed": true,
+      "qc_verdict": "pass",
+      "checks_total": 23,
+      "checks_passed": 17,
+      "checks_failed": [],
+      "status": "ok",
+      "sha256_png": "7367124fc5f04d2bbbd23fb8833ed19f1138852e2079e9f4eab1294f40a2cd8e",
+      "size_mm": [
+        89,
+        60
+      ],
+      "dpi": 300
+    },
+    {
+      "chart": "heatmap_time",
+      "case": "selftest/fixtures/coverage_fixtures.json#cov_heatmap_time_sites",
+      "purpose": "literal time + 10 sites + value",
+      "fixture_set": "extra",
+      "routed_chart": "heatmap_time",
+      "routed": true,
+      "qc_verdict": "pass",
+      "checks_total": 23,
+      "checks_passed": 13,
+      "checks_failed": [],
+      "status": "ok",
+      "sha256_png": "58b6e90e44fedf5ae451d8f4e427a13ef4b0a8980e121653e9eeef5f913eb99e",
       "size_mm": [
         89,
         60

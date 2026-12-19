@@ -1,6 +1,6 @@
 # research-figure-render
 
-版本：v0.9.0（代码 0.1.15，2026-12-19）；50 个文件。
+版本：v0.9.1（代码 0.1.16，2026-12-19）；50 个文件。
 
 从原始数据表到可投稿图件的技能包。核心主张只有一句：**图上的每个像素都由表里的数字和一份外置规则算出来，不靠模型临场判断。**
 
@@ -33,7 +33,7 @@ research-figure-render/
 │   ├── compliance_check.py       # 文件数/体积/二进制/符号链接/凭证/frontmatter
 │   └── baseline_compare.py       # 朴素基线与本包同输入对照
 ├── rules/
-│   ├── chart_selection.yaml      # 图型决策表 + 四条硬禁用
+│   ├── chart_selection.yaml      # 图型决策表 + 七条硬禁用
 │   ├── export_spec.yaml          # 栏宽、dpi、字体链、可读性下限
 │   ├── type_scale.yaml           # 字号阶梯与面板标签位置
 │   ├── palette.yaml              # Okabe-Ito 色板、标记、显著性字形
@@ -86,7 +86,7 @@ python selftest/run_selftest.py --out "${TMPDIR:-/tmp}/a-selftest/report.json"
 
 如果显式把 `--out` 指到包内，自测会检测到 `report_inside_package=true` 并判 fail，这是预期行为。
 
-自测覆盖 four cases × three runs：normal、multiline、edge、fault。每个案例检查 `status=ok`、图型与预期一致、QC 无失败项、三次 PNG 哈希一致；另读取 `coverage_matrix.json`（12/12 图型）与 `prohibitions_report.json`（7/7 硬禁用触发），并运行 `check_vector_text_policy` 定向用例：SVG 缺 `<text>` 或缺 `font-family` 时 `status=ok`、QC verdict 仍 pass，PDF 注入 `/Type3` 异常时 QC fail、`status=partial`；四个变体都同时确认 `verification.json` 状态。`check_input_validation` 覆盖 3 个负例（空表/空白/非数值）和 6 个正例（2 行、单列、重复 index、单位差异、20 列宽表、长标签），正例必须 `status=ok` 且独立核验 `pass`。
+自测覆盖 four cases × three runs：normal、multiline、edge、fault。每个案例检查 `status=ok`、图型与预期一致、QC 无失败项、三次 PNG 哈希一致；另读取 `coverage_matrix.json`（12/12 图型 + 3 个回归夹具 = 15/15）与 `prohibitions_report.json`（7/7 硬禁用触发），并运行 `check_vector_text_policy` 定向用例：SVG 缺 `<text>` 或缺 `font-family` 时 `status=ok`、QC verdict 仍 pass，PDF 注入 `/Type3` 异常时 QC fail、`status=partial`；四个变体都同时确认 `verification.json` 状态。`check_input_validation` 覆盖 3 个负例（空表/空白/非数值）和 6 个正例（2 行、单列、重复 index、单位差异、20 列宽表、长标签），正例必须 `status=ok` 且独立核验 `pass`。`check_boundary_suite` 覆盖 9 类边界 × 3 轮（facet_wrap、12 类别不倒挂不截断、日期时间、中文列名 + GBK、缺失列、CJK 字体缺失、受控导出失败、traceability mismatch、权限不足），每轮保留结构化 `result/failures/limits`；`check_tamper_rejection` 验证篡改 `figure_mapping.json` 单点值或单类别后 `verify_figure.py --strict` 返回 1 且含 `independent_traceability_recompute`。
 
 QC 的 23 项检查按 `pass / na / fail` 三元组记录：`na` 表示该检查对当前图型不适用（无误差线、无显著性字母、单系列无图例、未开启决定性复跑等），不计入通过率分母，也不等于失败。
 
@@ -102,9 +102,9 @@ QC 的 23 项检查按 `pass / na / fail` 三元组记录：`na` 表示该检查
 | 示例 case | `examples/example_case.json` 运行 `status=ok` 并出图；`contract_guard.py` rc=0（8 字段全过） | `examples/README.md`；`examples/example_case.json#output_contract` |
 | 逐元素核对 | normal 18、multiline 17、edge 13、fault 18 项通过，`checks_failed` 全为 0 | `result.json#checks` |
 | 同输入对照（逐项） | `gain_report.json#cases[].baseline.items` 与 `.skill.items` 是十项布尔，可直接逐项复算；不写手工汇总的四项计数 | `gain_report.json`；复跑 `python scripts/baseline_compare.py --cases selftest/cases --out "%TEMP%/a-gain/gain_report.json" --workdir "%TEMP%/a-gain/work"` |
-| 图型覆盖 | 12 种图型 12/12 有 case 且 QC pass | `selftest/coverage_matrix.json` |
+| 图型覆盖 | 12 种图型 12/12 有 case 且 QC pass，另 3 个回归夹具共 15/15 | `selftest/coverage_matrix.json` |
 | 硬禁用 | 7 条各触发 1 次，诚实规格 0 误报 | `selftest/prohibitions_report.json` |
-| 打包合规 | 50 个文件、合计 444241 字节（433.8 KB），P0/P1 清零才提交 | `compliance.json` |
+| 打包合规 | 50 个文件，文件数/总字节/P0/P1 以最终 `compliance.json` 为准 | `compliance.json` |
 
 数字来自脚本输出，未手写。
 

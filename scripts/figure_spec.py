@@ -444,7 +444,12 @@ def build_descriptors(df: pd.DataFrame, roles: dict, conv: dict, ana: dict, flag
         "n_rows": int(len(work)),
         "has_time": roles["time"] is not None,
         "time_numeric": bool(roles["time"] and roles["time"].get("time_kind") == "numeric"),
-        "n_numeric": len(roles["extra_numeric"]) + (1 if y else 0),
+        # Numeric-valued time columns are still numeric measures for the
+        # multi-measure rules; otherwise a table with three numeric fields
+        # whose first column happens to carry a time unit is forced onto a
+        # single-measure line and the third field is silently dropped.
+        "n_numeric": len(roles["extra_numeric"]) + (1 if y else 0) + int(
+            bool(roles.get("time") and (roles["time"] or {}).get("time_kind") == "numeric")),
         "n_nominal": int(bool(x_nom)) + int(bool(group)),
         # With a time axis the nominal factor is a series split; report its level
         # count as cardinality so multiline/heatmap_time rules see the grouping.
@@ -535,14 +540,20 @@ def _dispersion(values: np.ndarray, ana: dict) -> tuple[float, float, float, str
     return centre, q1, q3, "iqr"
 
 
-def group_summary(df: pd.DataFrame, y: str, keys: list[str], ana: dict) -> list[dict]:
+def group_summary(df: pd.DataFrame, y: str, keys: list[str], ana: dict,
+                  force_mean: bool = False) -> list[dict]:
     out = []
     for name, block in df.groupby(keys, sort=False):
         name = name if isinstance(name, tuple) else (name,)
         values = block[y].dropna().to_numpy(dtype=float)
         if values.size == 0:
             continue
-        centre, lo, hi, kind = _dispersion(values, ana)
+        if force_mean:
+            centre = float(np.mean(values))
+            sem = float(np.std(values, ddof=1) / np.sqrt(values.size)) if values.size > 1 else 0.0
+            lo, hi, kind = centre - sem, centre + sem, "sem"
+        else:
+            centre, lo, hi, kind = _dispersion(values, ana)
         out.append(
             {
                 "levels": [str(v) for v in name],
@@ -873,18 +884,28 @@ def build_spec(
 
     annotations = {"error_bar": None, "significance": None, "n_labels": {}, "panel_labels": panel["mode"] != "single"}
     summary = []
-    summary_charts = ("bar", "bar_error", "hbar", "grouped_bar", "line", "multiline", "violin", "heatmap")
+    summary_charts = ("bar", "bar_error", "hbar", "grouped_bar", "line", "multiline", "violin",
+                      "heatmap", "heatmap_time")
     if y_meta is not None and chart_type in summary_charts:
         keys = []
         if panel["mode"] != "single" and panel.get("by"):
             keys.append(panel["by"])
-        if x_meta is not None:
-            keys.append(x_meta["key"])
-        if color_meta is not None and color_meta.get("type") == "nominal" and chart_type in (
-            "grouped_bar", "multiline", "heatmap", "line"
-        ):
-            keys.append(color_meta["key"])
-        summary = group_summary(df, y_meta["key"], keys, ana) if keys else []
+        if chart_type == "heatmap_time":
+            # The heatmap-time cell is indexed by (row level, time point); this is
+            # the same order as axes.y / axes.x and is recomputed by verify_figure.py.
+            if nom_meta is not None:
+                keys.append(nom_meta["key"])
+            if x_meta is not None:
+                keys.append(x_meta["key"])
+        else:
+            if x_meta is not None:
+                keys.append(x_meta["key"])
+            if color_meta is not None and color_meta.get("type") == "nominal" and chart_type in (
+                "grouped_bar", "multiline", "heatmap", "line"
+            ):
+                keys.append(color_meta["key"])
+        summary = group_summary(df, y_meta["key"], keys, ana,
+                                force_mean=chart_type in ("heatmap", "heatmap_time")) if keys else []
         kinds = sorted({r["dispersion"] for r in summary})
         if chart_type in ("bar_error", "hbar", "line", "multiline", "violin"):
             annotations["error_bar"] = {
@@ -923,7 +944,9 @@ def build_spec(
 
     if chart_type in ("heatmap", "heatmap_time"):
         cell_values = df[y_meta["key"]].dropna().to_numpy(dtype=float)
-        row_meta = nom_meta if chart_type == "heatmap_time" else color_meta
+        # Renderer rows: nominal x for two-way heatmap, row field for time heatmap.
+        # Renderer columns: colour/group field for two-way heatmap, time for time heatmap.
+        row_meta = nom_meta if chart_type == "heatmap_time" else x_meta
         axes["y"] = {
             "field": (row_meta or {}).get("key"),
             "label": _label(row_meta),
@@ -936,6 +959,14 @@ def build_spec(
                 "field": x_meta["key"],
                 "label": _label(x_meta),
                 "scale": "linear" if desc.get("time_numeric") else "datetime",
+                "limits": None,
+                "tick_rotation_deg": 0,
+            }
+        else:
+            axes["x"] = {
+                "field": (color_meta or {}).get("key"),
+                "label": _label(color_meta),
+                "scale": "categorical",
                 "limits": None,
                 "tick_rotation_deg": 0,
             }

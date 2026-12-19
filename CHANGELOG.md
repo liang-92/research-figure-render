@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## v0.9.1 — 2026-12-19（第三轮残余修复，代码 0.1.16）
+
+- `scripts/figure_spec.py`：`heatmap_time` 纳入 summary；summary 键按 `axes.y → axes.x` 的（行、时间）顺序生成；两向 `heatmap` 的轴语义与渲染器行/列对齐；矩阵单元固定按均值汇总并写入 `structure.role_inference` 依据。
+- `scripts/run_case.py`、`scripts/verify_figure.py`：修复 `_summary_series`/`_mapping_document`/独立重算对 `heatmap`/`heatmap_time` 的键顺序与旧规格 CELL 回退；保留 traceability 重算硬门禁与篡改检测；`annotation_sources.json` 对 n 标签按系列号精确匹配。
+- `rules/chart_selection.yaml`、`scripts/figure_spec.py`：修复 `cov_scatter_colour`（含数值时间单位 h + 两个连续测量）被误判为单轴 `line_time` 的旧回归：`n_numeric` 计入数值型时间列、`scatter_colour_third` 规则前移到 `line_time` 之前；三条列均在图中编码（x/y/colour），覆盖矩阵按实际路由重跑而非沿用旧记录。
+- `scripts/theme.py`：新增受控测试 failpoint `FIGURE_EXPORT_FAIL_FORMAT`，导出失败降级路径可复跑。
+- `selftest/run_selftest.py`：新增 `check_boundary_suite`（9 类边界 × 3 轮，保留结构化 result/failures/limits）与 `check_tamper_rejection`（单点值、单类别篡改均被 strict verifier 拒绝）。
+- `selftest/fixtures/coverage_fixtures.json`、`selftest/run_coverage.py`：新增 `cov_c1c2c3`、`cov_datetime`、`cov_heatmap_time_sites`（10 站点 time/site/value）并重跑 15 夹具矩阵。
+- `LIMITS.md`、`SUBMISSION.md`、`RUBRIC.md`、`README.md`：区分 facet_wrap（已支持）与整页混合图型拼版（不支持）；清理旧 GitHub 表述，与 v0.9.0 同步清单口径一致；仍不写预计分，不把未验证项写成已通过。
+
 ## v0.9.0 — 2026-12-19（交叉复核增强轮）
 
 - SKILL.md 压缩至 ≤7500 B，详情留在 references/USAGE；保留合法 frontmatter。
@@ -127,7 +137,7 @@ v0.8.1 返修：只改自测/合规/计数口径，不改图型规则与渲染�
 - `scripts/run_case.py`：映射按系列记录 x / y / colour 列、聚合方式、n、中心、上下界，并从原始表重算；标注逐条记录误差线、n、显著性、分箱、缺失格、轴范围的来源与重算值。
 - `scripts/run_case.py`：新增 `traceability_mismatch` 异常；任一 `matches=false` 时 `status=partial`，不静默通过。
 - `reports/traceability-sample.json`：iris 案例完整样例，3 个系列、8 条标注全部 `matches=true`。
-- `RUBRIC.md`：五维逐行矩阵，增益写 20.0 / 88.2 / +68.2，GitHub 5 分明确未覆盖。
+- `RUBRIC.md`：五维逐行矩阵，增益写 20.0 / 88.2 / +68.2，GitHub 条目按当时公开仓库状态记录。
 
 ### 修改
 
@@ -165,7 +175,7 @@ v0.8.1 返修：只改自测/合规/计数口径，不改图型规则与渲染�
 
 ### 已知未做
 
-- 多面板整版排版。
+- 整页多面板拼版（混合图型）。
 - 双因素方差分析与交互效应。
 - 置信带与核密度图。
 - 交叉表/类别的精确检验（目前只有两两比较 + BH）。

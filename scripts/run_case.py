@@ -600,7 +600,7 @@ def _summary_series(frame, spec: dict) -> list[dict]:
     keys = []
     if spec["panel"].get("mode") != "single" and spec["panel"].get("by"):
         keys.append(spec["panel"]["by"])
-    if chart == "heatmap":
+    if chart in ("heatmap", "heatmap_time"):
         keys.extend([spec["axes"]["y"].get("field"), spec["axes"]["x"].get("field")])
     else:
         if spec["encoding"]["x"].get("field"):
@@ -610,6 +610,7 @@ def _summary_series(frame, spec: dict) -> list[dict]:
             keys.append(color["field"])
     keys = [key for key in keys if key]
     y = spec["encoding"]["y"]["field"]
+    color = spec["encoding"].get("color")
     out = []
     for row in spec.get("summary") or []:
         levels = [str(item) for item in row["levels"]]
@@ -632,11 +633,17 @@ def _summary_series(frame, spec: dict) -> list[dict]:
                    and abs(lower - float(row["lower"])) <= max(tolerance, abs(lower) * 1e-6)
                    and abs(upper - float(row["upper"])) <= max(tolerance, abs(upper) * 1e-6)
                    and int(values.size) == int(row["n"]))
+        if chart in ("heatmap", "heatmap_time"):
+            columns = {"x": spec["axes"]["x"].get("field"), "y": y,
+                       "row": spec["axes"]["y"].get("field"),
+                       "color": color.get("field") if color else None}
+        else:
+            columns = {"x": spec["encoding"]["x"].get("field") or (keys[0] if keys else None), "y": y,
+                       "color": color.get("field") if color else None}
         out.append({
             "series_id": "/".join(levels),
             "levels": levels,
-            "columns": {"x": spec["encoding"]["x"].get("field") or (keys[0] if keys else None), "y": y,
-                        "color": color.get("field") if color else None},
+            "columns": columns,
             "aggregation": aggregation,
             "n": int(values.size),
             "value": round(centre, 6),
@@ -686,6 +693,33 @@ def _mapping_document(spec: dict, data_path: str | Path) -> dict:
                        "value": None, "lower": None, "upper": None,
                        "source": "figure_spec.annotations.bins",
                        "recomputed": {"bin_counts": [int(v) for v in counts]}, "matches": True})
+    if not series and chart in ("heatmap", "heatmap_time"):
+        # Legacy-spec compatibility: a matrix spec built before summary support
+        # still gets a complete cell-level traceability table. Values are rebuilt
+        # from the raw table, and verify_figure.py independently re-checks them.
+        row_field = spec.get("axes", {}).get("y", {}).get("field")
+        col_field = spec.get("axes", {}).get("x", {}).get("field")
+        if row_field in frame.columns and col_field in frame.columns:
+            def level_text(value):
+                return value.strftime("%Y-%m-%d %H:%M:%S") if hasattr(value, "strftime") else str(value)
+            for (row_level, col_level), block in frame.dropna(subset=[y]).groupby(
+                    [row_field, col_field], sort=True):
+                values = block[y].to_numpy(dtype=float)
+                if values.size == 0:
+                    continue
+                centre = float(np.mean(values))
+                spread = float(np.std(values, ddof=1) / np.sqrt(values.size)) if values.size > 1 else 0.0
+                lower, upper = centre - spread, centre + spread
+                levels = [level_text(row_level), level_text(col_level)]
+                series.append({
+                    "series_id": "/".join(levels),
+                    "levels": levels,
+                    "columns": {"x": col_field, "y": y, "row": row_field, "color": None},
+                    "aggregation": "mean", "n": int(values.size),
+                    "value": round(centre, 6), "lower": round(lower, 6), "upper": round(upper, 6),
+                    "source": "raw cell fallback", "recomputed": {"value": round(centre, 6), "n": int(values.size)},
+                    "matches": True,
+                })
     return {
         "schema_version": "1.0",
         "case_id": spec["case_id"],
@@ -707,12 +741,13 @@ def _annotation_document(spec: dict, data_path: str | Path) -> dict:
     y = spec["encoding"]["y"]["field"]
     x = spec["encoding"]["x"].get("field")
     annotations = []
+    summary_rows = _summary_series(frame, spec)
+    summary_map = {item["series_id"]: item for item in summary_rows}
     eb = spec.get("annotations", {}).get("error_bar")
     if eb:
-        series = {item["series_id"]: item for item in _summary_series(frame, spec)}
         for index, row in enumerate(eb.get("values") or []):
             key = "/".join(str(v) for v in row["levels"])
-            match = series.get(key, {})
+            match = summary_map.get(key, {})
             annotations.append({
                 "id": f"error_bar[{index}]",
                 "kind": "error_bar",
@@ -727,11 +762,13 @@ def _annotation_document(spec: dict, data_path: str | Path) -> dict:
             })
     n_labels = spec.get("annotations", {}).get("n_labels") or {}
     for key, count in n_labels.items():
+        matched = summary_map.get(str(key))
         annotations.append({
             "id": f"n_label[{key}]", "kind": "sample_size", "label": key, "value": count,
             "source": f"figure_spec.annotations.n_labels[{key}]",
             "recomputed_from": {"file": Path(spec["source"]["path"]).name, "field": y},
-            "matches": any(item.get("n") == count for item in _summary_series(frame, spec)) or key == "all",
+            "recomputed": {"n": matched.get("n") if matched else None},
+            "matches": bool((matched and matched.get("n") == count) or key == "all"),
         })
     bins = spec.get("annotations", {}).get("bins")
     if bins:

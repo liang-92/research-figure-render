@@ -92,7 +92,7 @@ def _recompute_traceability(spec: dict, result: dict, mapping: dict, annotations
         panel = spec.get("panel") or {}
         if panel.get("mode") != "single" and panel.get("by"):
             keys.append(panel["by"])
-        if chart == "heatmap":
+        if chart in ("heatmap", "heatmap_time"):
             keys.extend([spec.get("axes", {}).get("y", {}).get("field"),
                          spec.get("axes", {}).get("x", {}).get("field")])
         else:

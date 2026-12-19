@@ -210,7 +210,7 @@
             ]
           }
         ],
-        "qc_report": "C:\\Users\\王亮\\AppData\\Local\\Temp\\a-v088-baseline-work\\skill\\normal\\normal_qc.json",
+        "qc_report": "normal/normal_qc.json",
         "output_completeness": {
           "formats": [
             "pdf",
@@ -401,7 +401,7 @@
             ]
           }
         ],
-        "qc_report": "C:\\Users\\王亮\\AppData\\Local\\Temp\\a-v088-baseline-work\\skill\\edge\\edge_qc.json",
+        "qc_report": "edge/edge_qc.json",
         "output_completeness": {
           "formats": [
             "pdf",
@@ -595,7 +595,7 @@
             ]
           }
         ],
-        "qc_report": "C:\\Users\\王亮\\AppData\\Local\\Temp\\a-v088-baseline-work\\skill\\fault\\fault_qc.json",
+        "qc_report": "fault/fault_qc.json",
         "output_completeness": {
           "formats": [
             "pdf",

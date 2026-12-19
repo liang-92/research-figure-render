@@ -367,8 +367,13 @@ def save_all(fig, out_dir: Path, stem: str, export: dict) -> dict:
     written = []
     errors = []
     order = list(export["formats"])
+    fail_format = str(os.environ.get("FIGURE_EXPORT_FAIL_FORMAT", "")).strip().lower()
     for fmt in order:
         target = out_dir / f"{stem}.{fmt}"
+        if fail_format and fmt == fail_format:
+            errors.append({"format": fmt,
+                           "error": f"SimulatedExportError: controlled failpoint FIGURE_EXPORT_FAIL_FORMAT={fmt}"})
+            continue
         try:
             kwargs = {}
             if fmt in ("png", "tiff"):

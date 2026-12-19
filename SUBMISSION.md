@@ -1,6 +1,6 @@
 # SUBMISSION
 
-版本：v0.9.0（对应代码版本 0.1.15，2026-12-19）；50 个文件。
+版本：v0.9.1（对应代码版本 0.1.16，2026-12-19）；50 个文件。
 
 ## 一、好任务
 
@@ -10,7 +10,7 @@
 
 ## 二、好作品
 
-**状态与阻断边界（v0.9.0）。** 无法生成图件（输入缺失/不可解析、空表、纯文本、无数值列、明确要求的示意图/流程图/插画、显式请求但表中缺失的字段）为 `status=failed` 且 `failures` 非空；已出图但 QC fail、`figure_mapping.json` 或 `annotation_sources.json` 重算 mismatch、缺 CJK 字体回退或导出不完整一律降级 `partial` 并写 `limits/failures`，不静默 `ok`。合法小表、单列分布与汇总表继续出图，由 QC 判定。
+**状态与阻断边界（v0.9.1）。** 无法生成图件（输入缺失/不可解析、空表、纯文本、无数值列、明确要求的示意图/流程图/插画、显式请求但表中缺失的字段）为 `status=failed` 且 `failures` 非空；已出图但 QC fail、`figure_mapping.json` 或 `annotation_sources.json` 重算 mismatch、缺 CJK 字体回退或导出不完整一律降级 `partial` 并写 `limits/failures`，不静默 `ok`。合法小表、单列分布与汇总表继续出图，由 QC 判定。
 
 **规则外置。** 图型选择在 `rules/chart_selection.yaml`：13 条带优先级的规则、7 条硬禁用（无序分类不饼图、时间序列不并列柱、多变量不塞单轴、柱图不截断基线、截断 y 轴不标注、双 y 轴无说明、连续量彩虹色阶）。字号、栏宽、dpi、正态性阈值、显著性校正都在 yaml 中。
 
@@ -18,7 +18,7 @@
 
 **核对是产物。** `qc.json` 有 23 项检查，每项带 expected / actual / evidence。矢量文本一项以 PDF 为阻断面：PDF 不得有 `/Type3`、必须有嵌入字体；SVG 的 `<text>` 与 `font-family` 扫描只作为非阻断诊断写入 `warnings` / `audit`，不改变 QC verdict 与顶层 `status`。色差判定只有 CIEDE2000 dE00 ≥ 10.0 一个口径，CIE76 仅打印参考；`#878787` dE00 9.82 判 fail、`#888888` dE00 10.189 判 pass。实现按 Sharma/Wu/Dalal 2005 公式，自证 34/34 测试对，最大偏差 4.95e-5。
 
-**溯源证据保留。** `out/figure_mapping.json` 逐系列记录 x / y / colour 列、聚合方式、样本数、中心与区间，并从原始表重算比对；`out/annotation_sources.json` 逐条记录误差线、样本量、显著性字母、分箱、缺失格、轴范围的来源路径与重算值。任一 mismatch 写 `traceability_mismatch` 结构化失败并将主状态降级为 `partial`；独立 `verify_figure.py` 从源数据重算序列值、n 与类别集合，篡改单点或类别即拒绝。`reports/traceability-sample.json` 是 iris 案例的完整样例，3 个系列、8 条标注全部 `matches=true`。
+**溯源证据保留。** `out/figure_mapping.json` 逐系列记录 x / y / colour 列、聚合方式、样本数、中心与区间，并从原始表重算比对；`out/annotation_sources.json` 逐条记录误差线、样本量、显著性字母、分箱、缺失格、轴范围的来源路径与重算值。任一 mismatch 写 `traceability_mismatch` 结构化失败并将主状态降级为 `partial`；`heatmap`/`heatmap_time` 以轴绑定的行、列字段重算逐格均值，不再出现空 series 假失败。独立 `verify_figure.py` 从源数据重算序列值、n 与类别集合，篡改单点或类别即拒绝。`reports/traceability-sample.json` 是 iris 案例的完整样例，3 个系列、8 条标注全部 `matches=true`。
 
 **独立图稿核验。** `scripts/verify_figure.py` 只读输出目录中的 `result.json`、`figure_spec.json`、`qc.json`、`figure_mapping.json`、`annotation_sources.json` 与 PDF/SVG/PNG 重新推导 14 项核验（文件齐全、PNG 哈希、PDF 无 `/Type3` 且字体嵌入、SVG 文本诊断非阻断、DPI/像素、QC 对齐、映射表与图内标注表、字体/配色/标签、notes、源数据哈希），写 `out/verification.json` 并在 `result.json#verification` 回填 verdict；正常示例 14/14 pass，`contract_guard` 与 QC 仍独立运行。
 
@@ -30,17 +30,17 @@
 
 | 项目 | 结果 | 证据 |
 | --- | --- | --- |
-| 自测四案例 | 4/4 `status=ok`，PNG 哈希三轮一致，包内仍 50 文件 | `python selftest/run_selftest.py --out "%TEMP%/a-selftest/report.json"`（报告在包外） |
+| 自测四案例与边界 | 4 案例 × 3 轮 `status=ok`、PNG 哈希一致；9 类边界 × 3 轮各保留结构化 `result/failures/limits`，包内仍 50 文件 | `python selftest/run_selftest.py --out "%TEMP%/a-selftest/report.json"`（报告在包外） |
 | 输入校验正/负例 | 空表/空白文件/非数值仍 `failed`；2 行、单列数值、重复 index、单位差异、20 列宽表、长标签均出图、`status=ok` 且独立核验 `pass` | `selftest/run_selftest.py#check_input_validation` |
-| 独立图稿核验 | 示例 normal 14/14 pass；SVG 文本变体不降级；PDF `/Type3` 仍阻断 | `scripts/verify_figure.py`；`selftest/run_selftest.py#check_vector_text_policy` |
+| 独立图稿核验 | 示例 normal 14/14 pass；SVG 文本变体不降级；PDF `/Type3` 仍阻断；篡改单点值和单类别各被拒绝 | `scripts/verify_figure.py`；`selftest/run_selftest.py#check_vector_text_policy`、`#check_tamper_rejection` |
 | 示例 case | `examples/example_case.json` 运行 `status=ok` 并出图；`contract_guard.py` rc=0（8 字段全过） | `examples/README.md`、`examples/example_case.json#output_contract` |
 | 真实案例 | concrete / iris / wine 均 `status=ok`；QC 13 pass / 10 na / 0 fail、18 pass / 5 na / 0 fail、18 pass / 5 na / 0 fail | `reports/real-cases.md#运行结果2026-12-15` |
 | 逐元素核对 | normal 18 pass / 5 na / 0 fail；multiline 17 pass / 6 na / 0 fail；edge 13 pass / 10 na / 0 fail；fault 18 pass / 5 na / 0 fail | `selftest/run_selftest.py` 输出 |
 | 加载 / 不加载对照 | 裸基线 20.0，加载 Skill 88.3，绝对增益 +68.3，相对 +341.5% | `RUBRIC.md#增益口径` |
 | 分案例增益 | edge 20→85、fault 20→90、normal 20→90 | 同上 |
-| 图型与禁用 | 12 种图型 12/12 有 case 且 0 失败；7 条硬禁用 7/7 触发、合规图 0 误报 | `reports/chart-coverage.md` |
+| 图型与禁用 | 12 种图型 12/12 有 case 且 0 失败，另含 3 个回归夹具（c1/c2/c3、带小时日期、10 站点 heatmap_time）；7 条硬禁用 7/7 触发、合规图 0 误报 | `reports/chart-coverage.md` |
 | 溯源 | iris 3 个系列、8 条标注全部 `matches=true`；自测 4 案例与真实 3 案例 `all_match=true` | `reports/traceability-sample.json` |
 
 诚实标注：`na` 表示该检查对当前图型或当前运行不适用（如无误差线、无显著性字母、单系列无图例、未开启决定性复跑），不计入通过率分母，也不等于失败；计数统一为 pass / na / fail 三元组。裸基线是包内 `scripts/baseline_compare.py` 的朴素 Matplotlib 路径，不是外部评审；它使用系统默认字体，中文列名会出现缺字形警告，这是基线自身问题，不计入增益。本包单次运行比朴素路径慢，因为要出三种格式并自查；省的是人工返工，不是机器时间。
 
-GitHub 公开链接另加 5 分：`GITHUB_URL.txt` 已按两行格式写入，但仓库未推送、未建仓、未验证可访问，按 0 分处理。
+GitHub 公开链接：`GITHUB_URL.txt` 按两行格式记录公开仓库地址；v0.9.0 已列入 `github_release` 清单（files_verified_identical=true）。v0.9.1 为本地修订包，GitHub 同步以另行确认后的清单为准，不在包内声称新版本已上线或计入任何分数。

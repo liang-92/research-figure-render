@@ -49,18 +49,18 @@ rules:
     chart: multiline
     reason: "time series split by <=6 groups: shared x axis, one line per group"
 
-  - id: line_time
-    when:
-      has_time: true
-    chart: line
-    reason: "ordered time x with a single measure: line, never parallel bars"
-
   - id: scatter_colour_third
     when:
       n_numeric: ">=3"
       n_rows: ">=8"
     chart: scatter_colour
     reason: "three numeric measures: x/y position plus a colourbar for the third, never a forced single axis"
+
+  - id: line_time
+    when:
+      has_time: true
+    chart: line
+    reason: "ordered time x with a single measure: line, never parallel bars"
 
   - id: scatter_xy
     when:

@@ -268,6 +268,289 @@ def check_task_profile() -> dict:
     }
 
 
+
+@contextlib.contextmanager
+def _env_override(values: dict):
+    keys = set(values) | {"PYTHONDONTWRITEBYTECODE"}
+    saved = {key: os.environ.get(key) for key in keys}
+    os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
+    try:
+        for key, value in values.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = str(value)
+        yield
+    finally:
+        for key, value in saved.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+
+def _boundary_fixtures() -> dict:
+    facet_lines = ["time,group,site,turbidity (NTU)"]
+    for t in range(5):
+        for gi, group in enumerate(("control", "treated")):
+            for si in range(1, 9):
+                val = 10.0 + gi * 2.5 + t * 0.6 + si * 0.1
+                facet_lines.append(f"{t},{group},S{si},{val:.2f}")
+    many_lines = ["category,value (mg/L)"]
+    for ci in range(1, 13):
+        for ri in range(4):
+            many_lines.append(f"C{ci:02d},{5.5 + ci * 0.8 + ri * 0.2:.2f}")
+    date_lines = ["date,group,value (NTU)"]
+    for di in range(1, 8):
+        for gi, group in enumerate(("A", "B")):
+            date_lines.append(f"2026-01-{di:02d},{group},{4.0 + di * 0.7 + gi * 1.3:.2f}")
+    gbk_lines = ["日期,分组,浓度 (NTU)"]
+    for di in range(1, 7):
+        for gi, group in enumerate(("甲", "乙")):
+            gbk_lines.append(f"2026-02-{di:02d},{group},{6.0 + di * 0.5 + gi * 1.2:.2f}")
+    zh_lines = ["日期,分组,浓度 (NTU)"]
+    for di in range(1, 7):
+        for gi, group in enumerate(("甲", "乙")):
+            zh_lines.append(f"2026-03-{di:02d},{group},{5.0 + di * 0.6 + gi * 1.1:.2f}")
+    simple_lines = ["time,group,value (NTU)", "1,A,3.1", "2,A,3.5", "3,B,4.1", "4,B,4.4"]
+    return {
+        "facet_wrap": {"text": "\n".join(facet_lines) + "\n", "case": {}, "env": {}},
+        "many_categories": {"text": "\n".join(many_lines) + "\n", "case": {}, "env": {}},
+        "datetime": {"text": "\n".join(date_lines) + "\n", "case": {}, "env": {}},
+        "chinese_gbk": {"text": "\n".join(gbk_lines) + "\n", "encoding": "gb18030", "case": {}, "env": {}},
+        "missing_column": {"text": "\n".join(simple_lines) + "\n",
+                           "case": {"x_field": "time", "value_field": "不存在的响应列"}, "env": {}},
+        "cjk_font_missing": {"text": "\n".join(zh_lines) + "\n", "case": {}, "env": {"FIGURE_FONT_DISABLE_CJK": "1"}},
+        "export_failure": {"text": "\n".join(simple_lines) + "\n", "case": {},
+                           "env": {"FIGURE_EXPORT_FAIL_FORMAT": "svg"}},
+        "traceability_mismatch": {"text": "\n".join(simple_lines) + "\n", "case": {},
+                                  "env": {"FIGURE_TEST_TRACE_MISMATCH": "1"}},
+        "permission_denied": {"text": "\n".join(simple_lines) + "\n", "case": {}, "env": {}, "chmod": 0o000},
+    }
+
+
+def _result_summary(result: dict) -> dict:
+    checks = result.get("checks") or {}
+    verification = result.get("verification") or {}
+    return {
+        "result": {
+            "status": result.get("status"),
+            "stage": result.get("stage"),
+            "figure_present": bool(result.get("figure")),
+            "checks": {key: checks.get(key) for key in
+                       ("chart", "verdict", "checks_total", "checks_passed", "checks_failed")},
+            "verification": {key: verification.get(key) for key in ("verdict", "hard_failed", "warnings")},
+            "traceability": result.get("traceability"),
+            "contract": result.get("contract"),
+        },
+        "failures": result.get("failures", []),
+        "limits": result.get("limits", []),
+        "failure_codes": [item.get("code") for item in result.get("failures", [])],
+        "limit_codes": [item.get("code") for item in result.get("limits", [])],
+    }
+
+
+def _boundary_assertions(name: str, spec: dict, result: dict) -> dict:
+    codes_f = {item.get("code") for item in result.get("failures", [])}
+    codes_l = {item.get("code") for item in result.get("limits", [])}
+    category = result.get("checks", {}).get("chart")
+    if name == "facet_wrap":
+        panel = spec.get("panel") or {}
+        checks = {
+            "status_ok": result.get("status") == "ok",
+            "no_failures_limits": not result.get("failures") and not result.get("limits"),
+            "facet_wrap_mode": panel.get("mode") == "facet_wrap" and panel.get("by") == "site",
+            "facet_levels_8": len(panel.get("levels") or []) == 8,
+            "verify_pass": (result.get("verification") or {}).get("verdict") == "pass",
+        }
+    elif name == "many_categories":
+        levels = []
+        for item in spec.get("summary") or []:
+            if item.get("levels"):
+                levels.append(str(item["levels"][0]))
+        checks = {
+            "status_ok": result.get("status") == "ok",
+            "no_failures_limits": not result.get("failures") and not result.get("limits"),
+            "chart_hbar": category == "hbar",
+            "twelve_levels_not_truncated": len(set(levels)) == 12 and "C12" in set(levels),
+            "verify_pass": (result.get("verification") or {}).get("verdict") == "pass",
+        }
+    elif name == "datetime":
+        axes = spec.get("axes") or {}
+        checks = {
+            "status_ok": result.get("status") == "ok",
+            "no_failures_limits": not result.get("failures") and not result.get("limits"),
+            "chart_multiline": category == "multiline",
+            "datetime_axis": (axes.get("x") or {}).get("scale") == "datetime",
+            "verify_pass": (result.get("verification") or {}).get("verdict") == "pass",
+        }
+    elif name == "chinese_gbk":
+        labels = spec.get("labels") or {}
+        axes = spec.get("axes") or {}
+        checks = {
+            "status_ok": result.get("status") == "ok",
+            "no_failures_limits": not result.get("failures") and not result.get("limits"),
+            "chart_multiline": category == "multiline",
+            "chinese_labels": "日期" in str((axes.get("x") or {}).get("label", "")) and "浓度" in str(
+                (labels.get("y") or (axes.get("y") or {}).get("label", ""))),
+            "verify_pass": (result.get("verification") or {}).get("verdict") == "pass",
+        }
+    elif name == "missing_column":
+        checks = {
+            "status_failed": result.get("status") == "failed",
+            "requested_field_missing": "requested_field_missing" in codes_f and "requested_field_missing" in codes_l,
+            "failure_structured": bool(result.get("failure", {}).get("code") == "requested_field_missing"),
+            "figure_empty": result.get("figure") == {},
+        }
+    elif name == "cjk_font_missing":
+        checks = {
+            "status_partial": result.get("status") == "partial",
+            "font_missing_failure": "font_missing" in codes_f,
+            "cjk_font_missing_limit": "cjk_font_missing" in codes_l,
+            "qc_failed_recorded": "qc_failed" in codes_f,
+        }
+    elif name == "export_failure":
+        checks = {
+            "status_partial": result.get("status") == "partial",
+            "export_failed_failure": "export_failed" in codes_f,
+            "export_partial_limit": "export_partial" in codes_l,
+            "raster_still_present": bool((result.get("figure") or {}).get("raster")),
+        }
+    elif name == "traceability_mismatch":
+        checks = {
+            "status_partial": result.get("status") == "partial",
+            "traceability_mismatch_failure": "traceability_mismatch" in codes_f,
+            "traceability_mismatch_limit": "traceability_mismatch" in codes_l,
+            "mapping_artifacts_present": bool(result.get("mapping") and result.get("annotation_sources")),
+        }
+    elif name == "permission_denied":
+        checks = {
+            "status_failed": result.get("status") == "failed",
+            "permission_denied_code": "permission_denied" in codes_f and "permission_denied" in codes_l,
+            "failure_structured": bool(result.get("failure", {}).get("code") == "permission_denied"),
+            "figure_empty": result.get("figure") == {},
+        }
+    else:
+        checks = {"known_scenario": False}
+    return checks
+
+
+def check_boundary_suite(runs: int = 3) -> dict:
+    """Eight review boundaries plus permission denial, each repeated `runs` times.
+
+    The report keeps the structured result (status/checks/verification/traceability),
+    failures and limits for every repetition so a failure cannot hide behind a single
+    boolean. Export failure uses the documented FIGURE_EXPORT_FAIL_FORMAT failpoint.
+    """
+    import run_case as rc
+
+    out_cases = {}
+    fixtures = _boundary_fixtures()
+    with tempfile.TemporaryDirectory(prefix="bohrium-a-boundary-") as tmp:
+        root = Path(tmp)
+        for name, item in fixtures.items():
+            case_dir = root / name
+            case_dir.mkdir(parents=True, exist_ok=True)
+            data_path = case_dir / "data.csv"
+            if item.get("encoding"):
+                data_path.write_bytes(item["text"].encode(item["encoding"]))
+            else:
+                data_path.write_text(item["text"], encoding="utf-8")
+            case = {"case_id": f"boundary_{name}", "data_path": "data.csv"}
+            case.update(item.get("case") or {})
+            case_path = case_dir / "case.json"
+            case_path.write_text(json.dumps(case, ensure_ascii=False, indent=2), encoding="utf-8")
+            runs_out = []
+            for index in range(runs):
+                outdir = case_dir / f"out{index + 1}"
+                saved_mode = data_path.stat().st_mode
+                if "chmod" in item:
+                    data_path.chmod(item["chmod"])
+                try:
+                    with _env_override(item.get("env") or {}):
+                        with contextlib.redirect_stdout(io.StringIO()):
+                            result = rc.run(case_path, None, None, outdir)
+                finally:
+                    if "chmod" in item:
+                        data_path.chmod(saved_mode)
+                spec_path = outdir / "work" / "figure_spec.json"
+                spec = read_json(spec_path) if spec_path.exists() else {}
+                assertions = _boundary_assertions(name, spec, result)
+                summary = _result_summary(result)
+                summary.update({"run": index + 1, "assertions": assertions,
+                                "assertions_passed": all(assertions.values()),
+                                "failed_assertions": [k for k, v in assertions.items() if not v]})
+                runs_out.append(summary)
+            stable = len({r["result"].get("status") for r in runs_out}) == 1
+            stable = stable and len({tuple(r["failure_codes"]) for r in runs_out}) == 1
+            stable = stable and len({tuple(r["limit_codes"]) for r in runs_out}) == 1
+            out_cases[name] = {
+                "runs_required": runs,
+                "runs": runs_out,
+                "all_runs_passed": all(r["assertions_passed"] for r in runs_out),
+                "stable": stable,
+                "status": sorted({r["result"]["status"] for r in runs_out}),
+                "failure_codes": sorted({c for r in runs_out for c in r["failure_codes"]}),
+                "limit_codes": sorted({c for r in runs_out for c in r["limit_codes"]}),
+            }
+    return {"cases": out_cases, "runs_per_case": runs,
+            "pass": all(item["all_runs_passed"] and item["stable"] for item in out_cases.values())}
+
+
+def check_tamper_rejection() -> dict:
+    """Single data-point and single-category tampering in figure_mapping.json must be rejected."""
+    import run_case as rc
+
+    with tempfile.TemporaryDirectory(prefix="bohrium-a-tamper-") as tmp:
+        tmp_path = Path(tmp)
+        data_path = tmp_path / "tamper_case.csv"
+        data_path.write_text("time,group,value (NTU)\n1,A,3.1\n2,A,3.5\n3,B,4.1\n4,B,4.4\n", encoding="utf-8")
+        outdir = tmp_path / "out"
+        with _env_override({}):
+            with contextlib.redirect_stdout(io.StringIO()):
+                baseline = rc.run(None, None, str(data_path), outdir)
+        mapping_path = outdir / "figure_mapping.json"
+        original = mapping_path.read_text(encoding="utf-8")
+        mapping = json.loads(original)
+        results = {}
+
+        def verify_variant(label, mutated):
+            mapping_path.write_text(json.dumps(mutated, ensure_ascii=False, indent=2), encoding="utf-8")
+            verify_out = tmp_path / f"verify_{label}.json"
+            code, out, err, _ = run_cmd([sys.executable, str(SCRIPTS / "verify_figure.py"), "--outdir", str(outdir),
+                                         "--out", str(verify_out), "--strict"])
+            payload = read_json(verify_out) if verify_out.exists() else {}
+            overall = payload.get("overall") or {}
+            hard = overall.get("hard_failed") or []
+            failed_checks = [item.get("id") for item in (payload.get("checks") or []) if item.get("status") == "fail"]
+            results[label] = {
+                "returncode": code,
+                "verdict": overall.get("verdict"),
+                "hard_failed": hard,
+                "failed_checks": failed_checks,
+                "rejected": code == 1 and "independent_traceability_recompute" in hard,
+            }
+
+        value_tampered = json.loads(original)
+        if value_tampered.get("series"):
+            value_tampered["series"][0]["value"] = round(float(value_tampered["series"][0]["value"]) + 3.0, 6)
+            value_tampered["series"][0]["recomputed"]["value"] = value_tampered["series"][0]["value"]
+            value_tampered["series"][0]["matches"] = True
+        verify_variant("single_data_point_value", value_tampered)
+
+        category_tampered = json.loads(original)
+        if category_tampered.get("series"):
+            first = category_tampered["series"][0]
+            first["series_id"] = str(first["series_id"]) + "_TAMPERED"
+            first["levels"] = list(first.get("levels") or [])[:-1] + ["TAMPERED"]
+        verify_variant("single_category_level", category_tampered)
+        mapping_path.write_text(original, encoding="utf-8")
+        results["baseline_status"] = baseline.get("status")
+        results["pass"] = (baseline.get("status") == "ok"
+                           and all(item["rejected"] for item in results.values()
+                                   if isinstance(item, dict)))
+        return results
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=None,
@@ -334,6 +617,8 @@ def main(argv=None) -> int:
     task_profile = check_task_profile()
     input_validation = check_input_validation()
     vector_text_policy = check_vector_text_policy()
+    boundary_suite = check_boundary_suite(runs=args.runs)
+    tamper_rejection = check_tamper_rejection()
     out_inside = out_path.resolve().is_relative_to(ROOT.resolve())
     package_unchanged = before == after and after["files"] == 50 and not out_inside
     report = {
@@ -347,11 +632,14 @@ def main(argv=None) -> int:
         "task_profile": task_profile,
         "input_validation": input_validation,
         "vector_text_policy": vector_text_policy,
+        "boundary_suite": boundary_suite,
+        "tamper_rejection": tamper_rejection,
         "results": results,
         "verdict": "pass" if (summary["cases_ok"] == summary["cases"] and
                               summary["deterministic_cases"] == summary["cases"] and
                               all(b["ok"] for b in branches.values()) and task_profile["pass"]
                               and input_validation["pass"] and vector_text_policy["pass"]
+                              and boundary_suite["pass"] and tamper_rejection["pass"]
                               and package_unchanged) else "fail",
     }
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -360,6 +648,8 @@ def main(argv=None) -> int:
                       "package_unchanged": package_unchanged, "task_profile": task_profile["pass"],
                       "input_validation": input_validation["pass"],
                       "vector_text_policy": vector_text_policy["pass"],
+                      "boundary_suite": boundary_suite["pass"],
+                      "tamper_rejection": tamper_rejection["pass"],
                       "files": after["files"], "bytes": after["bytes"], "out": str(out_path)},
                      ensure_ascii=False))
     return 0 if report["verdict"] == "pass" else 1
