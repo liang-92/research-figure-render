@@ -1,0 +1,31 @@
+name: Sync frozen package
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/sync-package.yml'
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Replace repository tree with frozen package
+        env:
+          PKG_URL: "https://aka.doubaocdn.com/s/92vVNPseO7"
+          PKG_SHA256: "f7e2ddd593371b3c5f148c0bd2b948ba8926f576a90e339d62e871f8edc3549a"
+          PKG_VERSION: "v0.9.0"
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 "$PKG_URL" -o /tmp/pkg.zip
+          echo "$PKG_SHA256  /tmp/pkg.zip" | sha256sum -c -
+          rm -rf /tmp/pkg && mkdir -p /tmp/pkg
+          unzip -q /tmp/pkg.zip -d /tmp/pkg
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a /tmp/pkg/. .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || git commit -m "Sync frozen package $PKG_VERSION"
+          git push origin HEAD:main
