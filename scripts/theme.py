@@ -70,7 +70,10 @@ def resolve_fonts(rules: dict) -> dict:
     spec = rules["export_spec"]["fonts"]
     have = _available_families()
     latin = next((f for f in spec["latin"] if f in have), spec["fallback"])
-    cjk = next((f for f in spec["cjk"] if f in have), None)
+    if str(os.environ.get("FIGURE_FONT_DISABLE_CJK", "")).strip() in ("1", "true", "yes"):
+        cjk = None
+    else:
+        cjk = next((f for f in spec["cjk"] if f in have), None)
     chain = [latin] if not cjk or cjk == latin else [latin, cjk]
     if spec["fallback"] not in chain:
         chain.append(spec["fallback"])

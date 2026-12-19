@@ -1,6 +1,6 @@
 # research-figure-render
 
-版本：v0.8.9（代码 0.1.14，2026-12-18）；50 个文件，合计 444241 字节（433.8 KB）。
+版本：v0.9.0（代码 0.1.15，2026-12-19）；50 个文件。
 
 从原始数据表到可投稿图件的技能包。核心主张只有一句：**图上的每个像素都由表里的数字和一份外置规则算出来，不靠模型临场判断。**
 
@@ -95,7 +95,7 @@ QC 的 23 项检查按 `pass / na / fail` 三元组记录：`na` 表示该检查
 | 项目 | 结果 | 证据 |
 | --- | --- | --- |
 | 自测 | 4 案例 × 3 轮全部通过，PNG 哈希三轮一致，包内仍 50 文件 | `python selftest/run_selftest.py --out "%TEMP%/a-selftest/report.json"`（报告写到包外） |
-| 主状态语义 | 只有无法出图才 `failed`；已出图且 QC 通过为 `status=ok`；traceability mismatch 只写 anomaly/uncertainty，不强制 `partial` | `scripts/run_case.py`；自测 4 案例均 `status=ok` |
+| 主状态语义 | 无法出图/不支持的示意图请求/显式字段缺失为 `failed`；已出图但 QC fail、溯源重算 mismatch、字体缺失回退或导出不完整一律降级 `partial` 并写 `failures/limits`；均过为 `ok` | `scripts/run_case.py`、`scripts/verify_figure.py`；外部回归 10 共享案例×3 |
 | 输入校验 | 空表/空白/非数值拦截；2 行、单列数值、重复 index、单位差异、20 列宽表、长标签均 `status=ok` 且独立核验 `pass` | `selftest/run_selftest.py#check_input_validation` |
 | 独立图稿核验 | `run_case.py` 末尾自动调用 `verify_figure.py`，写 `out/verification.json` 并回填 `result.json#verification`；正常示例 14/14 pass | `scripts/verify_figure.py`；`examples/` 实测输出 |
 | 矢量文本诊断 | PDF 异常仍阻断 QC；SVG 缺 `<text>` 或缺 `font-family` 只写 `warnings` / `audit`，`status=ok` 且 `verification=pass` | `selftest/run_selftest.py#check_vector_text_policy`；`scripts/qc.py#vector_text` |

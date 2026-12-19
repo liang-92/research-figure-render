@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## v0.9.0 — 2026-12-19（交叉复核增强轮）
+
+- SKILL.md 压缩至 ≤7500 B，详情留在 references/USAGE；保留合法 frontmatter。
+- `scripts/figure_spec.py`：新增 `structure.role_inference`，逐字段记录角色、类型、单位、规则/显式覆盖依据；保留 time+nominal 多系列 line 与散点轴绑定修复。
+- `scripts/run_case.py`：不支持请求（示意图/流程图/插画）显式 failed；显式请求字段缺失 failed；失败出口输出 `figure={}`、`failures/limits` 非空结构化错误；CJK 字体缺失显式 partial；导出失败记录失败格式；映射/标注 mismatch 从仅 anomaly 升级为阻断并降级 partial。
+- `scripts/verify_figure.py`：新增 `independent_traceability_recompute`，不信任存储的 matches 布尔，直接读源数据重算均值/中位数/区间/n/类别集合；单点或类别篡改在 strict 模式被拒绝。
+- `scripts/theme.py`：保留字体回退链并支持测试注入 `FIGURE_FONT_DISABLE_CJK` 验证缺字降级。
+- `gain_report.json`：显式标记 `comparison_kind=non-agent`，真实双臂缺失时使用增益记 0/N/A。
+
 ## 0.1.14 — 2026-12-18
 
 v0.8.9：最终复核 P1 修复；50 个文件。

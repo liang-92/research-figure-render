@@ -46,7 +46,7 @@ python scripts/run_case.py \
 }
 ```
 
-`status` 三档：`ok`（已出图且核对全过；辅助重算差异只记 anomaly/uncertainty，不降级）、`partial`（出图但 QC 有 fail）、`failed`（无法出图或输入不可解析，`stage` 指出在哪）。
+`status` 三档：`ok`（已出图且 QC、溯源独立重算与导出全过）、`partial`（已出图但 QC fail、映射/标注 mismatch、CJK 字体缺失回退或导出缺格式，原因写入 `failures/limits`）、`failed`（无法出图、不支持示意图/流程图/插画、输入不可解析或显式请求字段缺失，`stage` 指出在哪，且 `failures` 非空）。
 
 ## 2. 分步执行
 

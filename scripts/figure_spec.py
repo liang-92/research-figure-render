@@ -726,6 +726,52 @@ def _label(meta: dict | None) -> str:
     return label
 
 
+def _role_inference(meta: list[dict], roles: dict, chart_type: str, chart: dict,
+                    df: pd.DataFrame) -> dict:
+    """Record why each source field got its role, not only the final mapping."""
+    role_by_key = {}
+    for role_name in ("x", "y", "color", "facet"):
+        meta_item = None
+        if role_name == "x":
+            meta_item = None
+        role_by_key.setdefault(role_name, [])
+    chosen = {}
+    for name in ("y", "x_nominal", "group", "facet", "time"):
+        item = roles.get(name)
+        if isinstance(item, dict) and item.get("key"):
+            chosen[item["key"]] = name
+    for item in roles.get("extra_numeric") or []:
+        chosen.setdefault(item["key"], "extra_numeric")
+    forced = roles.get("forced") or {}
+    fields = []
+    for col in meta:
+        key = col["key"]
+        role = chosen.get(key, "unused")
+        if key in set(v for v in forced.values() if isinstance(v, str)):
+            basis = "explicit_case_or_task_field"
+        elif role == "time":
+            basis = f"time_semantic:type={col.get('type')},time_kind={col.get('time_kind', 'calendar')}"
+        elif role == "y":
+            basis = f"numeric_measure_priority:type={col.get('type')},n_unique={col.get('n_unique')},unit={col.get('unit', '')}"
+        elif role in ("x_nominal", "group", "facet"):
+            basis = (f"nominal_structure:type={col.get('type')},n_unique={col.get('n_unique')},"
+                     f"chart={chart_type},rule={chart.get('rule')}")
+        elif role == "extra_numeric":
+            basis = (f"numeric_axis_or_colour:type={col.get('type')},n_unique={col.get('n_unique')},"
+                     f"axis_binding={forced.get('axis_binding', 'rule')}")
+        else:
+            basis = f"not_used_by_chart_family:{chart_type}"
+        fields.append({
+            "field": key, "raw_label": col.get("raw_label"), "type": col.get("type"),
+            "unit": col.get("unit", ""), "role": role, "basis": basis,
+        })
+    return {
+        "policy_source": "rules/field_conventions.yaml + explicit case/task fields",
+        "chart_type": chart_type, "chart_rule": chart.get("rule"),
+        "axis_binding": forced.get("axis_binding"), "fields": fields,
+    }
+
+
 def build_spec(
     df: pd.DataFrame,
     meta: list[dict],
@@ -827,7 +873,7 @@ def build_spec(
 
     annotations = {"error_bar": None, "significance": None, "n_labels": {}, "panel_labels": panel["mode"] != "single"}
     summary = []
-    summary_charts = ("bar", "bar_error", "grouped_bar", "line", "multiline", "violin", "heatmap")
+    summary_charts = ("bar", "bar_error", "hbar", "grouped_bar", "line", "multiline", "violin", "heatmap")
     if y_meta is not None and chart_type in summary_charts:
         keys = []
         if panel["mode"] != "single" and panel.get("by"):
@@ -840,7 +886,7 @@ def build_spec(
             keys.append(color_meta["key"])
         summary = group_summary(df, y_meta["key"], keys, ana) if keys else []
         kinds = sorted({r["dispersion"] for r in summary})
-        if chart_type in ("bar_error", "line", "multiline", "violin"):
+        if chart_type in ("bar_error", "hbar", "line", "multiline", "violin"):
             annotations["error_bar"] = {
                 "kind": kinds[0] if kinds else "sem",
                 "definition": ana["dispersion"]["definition_text"].get(kinds[0] if kinds else "sem", ""),
@@ -989,6 +1035,7 @@ def build_spec(
                 "dropped_empty": roles["dropped"],
                 "forced": roles.get("forced", {}),
             },
+            "role_inference": _role_inference(meta, roles, chart_type, chart, df),
         },
         "chart": {"type": chart_type, "rule": chart["rule"], "reason": chart["reason"], "trace": chart["trace"]},
         "encoding": encoding,

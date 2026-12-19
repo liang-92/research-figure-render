@@ -37,6 +37,134 @@ def _file_entry(path: Path | None) -> dict | None:
     return {"path": path.name, "bytes": path.stat().st_size, "sha256": _sha(path)}
 
 
+def _recompute_traceability(spec: dict, result: dict, mapping: dict, annotations: dict) -> dict:
+    """Independently re-derive mapping/annotation numbers and categories from source data.
+
+    The verifier does not trust the stored `matches` booleans: it reloads the
+    source table, filters by the recorded levels and recomputes centres, spreads,
+    sample sizes and category sets. A single tampered data point or level fails.
+    """
+    issues: list[dict] = []
+    source_path = (result.get("data") or {}).get("path") or spec.get("source", {}).get("path")
+    if not source_path or not Path(source_path).exists():
+        return {"available": False, "ok": None, "issues": [],
+                "note": "source data unavailable; independent recomputation skipped"}
+    try:
+        import numpy as np
+        import pandas as pd
+        from figure_spec import infer_types, natural_sort, normalise_headers, read_table
+        from theme import load_rules
+
+        rules = load_rules()
+        frame, _ = read_table(Path(source_path))
+        frame, meta = normalise_headers(frame, rules["field_conventions"])
+        frame, meta = infer_types(frame, meta, rules["field_conventions"])
+        actual_sha = _sha(Path(source_path))
+        expected_sha = spec.get("source", {}).get("sha256")
+        if actual_sha != expected_sha or actual_sha != (result.get("data") or {}).get("sha256"):
+            issues.append({"check": "source_sha256", "expected": expected_sha, "actual": actual_sha})
+
+        chart = (spec.get("chart") or {}).get("type")
+        y = (spec.get("encoding") or {}).get("y", {}).get("field")
+        x = (spec.get("encoding") or {}).get("x", {}).get("field")
+        color = (spec.get("encoding") or {}).get("color")
+        if y not in frame.columns:
+            issues.append({"check": "y_column_missing", "field": y})
+            return {"available": True, "ok": False, "issues": issues}
+        if color and color.get("field") in frame.columns and color.get("type") == "nominal":
+            observed_levels = natural_sort(frame[color["field"]].dropna())
+            declared_levels = [str(v) for v in (color.get("levels") or [])]
+            if observed_levels != declared_levels:
+                issues.append({"check": "colour_levels", "expected": observed_levels,
+                               "actual": declared_levels})
+
+        def mask_for(fields, levels):
+            mask = pd.Series(True, index=frame.index)
+            for field, level in zip(fields, levels):
+                column = frame[field]
+                if pd.api.types.is_datetime64_any_dtype(column):
+                    mask &= column.dt.strftime("%Y-%m-%d %H:%M:%S") == str(level)
+                else:
+                    mask &= column.astype(str) == str(level)
+            return mask
+
+        keys = []
+        panel = spec.get("panel") or {}
+        if panel.get("mode") != "single" and panel.get("by"):
+            keys.append(panel["by"])
+        if chart == "heatmap":
+            keys.extend([spec.get("axes", {}).get("y", {}).get("field"),
+                         spec.get("axes", {}).get("x", {}).get("field")])
+        else:
+            if x:
+                keys.append(x)
+            if color and color.get("type") == "nominal" and chart in ("grouped_bar", "multiline", "line"):
+                keys.append(color["field"])
+        keys = [key for key in keys if key]
+
+        expected_ids = set()
+        for row in spec.get("summary") or []:
+            expected_ids.add("/".join(str(v) for v in row.get("levels", [])))
+        series = mapping.get("series") or []
+        mapping_ids = {str(item.get("series_id")) for item in series}
+        if expected_ids and chart not in ("scatter", "scatter_colour", "histogram") and mapping_ids != expected_ids:
+            issues.append({"check": "series_ids", "expected": sorted(expected_ids),
+                           "actual": sorted(mapping_ids)})
+        for item in series:
+            sid = item.get("series_id")
+            levels = item.get("levels") or []
+            aggregation = item.get("aggregation")
+            if aggregation in ("mean", "median"):
+                fields = keys[:len(levels)]
+                if len(fields) != len(levels) or any(f not in frame.columns for f in fields):
+                    issues.append({"check": "series_filter", "series_id": sid, "levels": levels,
+                                   "fields": fields})
+                    continue
+                values = frame.loc[mask_for(fields, levels), y].dropna().to_numpy(dtype=float)
+                if aggregation == "mean":
+                    centre = float(np.mean(values))
+                    spread = float(np.std(values, ddof=1) / np.sqrt(values.size)) if values.size > 1 else 0.0
+                    lower, upper = centre - spread, centre + spread
+                else:
+                    centre = float(np.median(values))
+                    lower, upper = (float(v) for v in np.percentile(values, [25, 75]))
+                tol = max(1e-6, abs(centre) * 1e-6)
+                if (int(values.size) != int(item.get("n") or -1)
+                        or abs(centre - float(item.get("value", float("nan")))) > tol
+                        or abs(lower - float(item.get("lower", float("nan")))) > max(tol, abs(lower) * 1e-6)
+                        or abs(upper - float(item.get("upper", float("nan")))) > max(tol, abs(upper) * 1e-6)):
+                    issues.append({"check": "series_value", "series_id": sid,
+                                   "expected": {"n": int(values.size), "value": round(centre, 6),
+                                                "lower": round(lower, 6), "upper": round(upper, 6)},
+                                   "actual": {k: item.get(k) for k in ("n", "value", "lower", "upper")}})
+            elif aggregation == "identity" and chart in ("scatter", "scatter_colour"):
+                if sid != "all" and color and color.get("field") in frame.columns:
+                    count = int((frame[color["field"]].astype(str) == str(sid)).sum())
+                else:
+                    count = int(len(frame.dropna(subset=[y])))
+                if count != int(item.get("n") or -1):
+                    issues.append({"check": "identity_count", "series_id": sid,
+                                   "expected": count, "actual": item.get("n")})
+        for ann in annotations.get("annotations") or []:
+            if not ann.get("matches"):
+                issues.append({"check": "annotation_flag", "id": ann.get("id")})
+            if ann.get("kind") == "error_bar":
+                label = str(ann.get("label") or "")
+                series_row = next((s for s in series if str(s.get("series_id")) == label), None)
+                if series_row is None:
+                    issues.append({"check": "annotation_series_missing", "id": ann.get("id"), "label": label})
+                else:
+                    value = ann.get("value") or {}
+                    for field in ("lower", "upper", "n"):
+                        if value.get(field) != series_row.get(field):
+                            issues.append({"check": "annotation_value", "id": ann.get("id"),
+                                           "field": field, "expected": series_row.get(field),
+                                           "actual": value.get(field)})
+    except Exception as exc:  # noqa: BLE001
+        issues.append({"check": "recompute_exception", "error": f"{type(exc).__name__}: {exc}"})
+    return {"available": True, "ok": not issues, "issues": issues}
+
+
 def verify(outdir: Path) -> dict:
     outdir = Path(outdir)
     work = outdir / "work"
@@ -182,10 +310,19 @@ def verify(outdir: Path) -> dict:
                     "column_roles": mapping.get("column_roles")}
     checks.append(_check("traceability_tables", "pass" if mapping_ok and annotation_ok else "fail",
                          trace_detail))
+    independent_trace = _recompute_traceability(spec, result, mapping, annotations)
+    if independent_trace.get("available"):
+        checks.append(_check("independent_traceability_recompute",
+                             "pass" if independent_trace.get("ok") else "fail",
+                             independent_trace))
+    else:
+        warnings.append({"code": "traceability_not_recomputed", "blocking": False,
+                         "detail": independent_trace.get("note")})
     if not (mapping.get("verification", {}).get("all_match") is True
             and annotations.get("verification", {}).get("all_match") is True):
-        warnings.append({"code": "traceability_mismatch", "blocking": False,
-                         "detail": "mapping or annotation recomputation differs; recorded as warning"})
+        checks.append(_check("traceability_flags", "fail",
+                             {"mapping_all_match": mapping.get("verification", {}).get("all_match"),
+                              "annotations_all_match": annotations.get("verification", {}).get("all_match")}))
 
     check_by_id = {item.get("id"): item for item in qc_checks}
     font_check = check_by_id.get("fonts", {})

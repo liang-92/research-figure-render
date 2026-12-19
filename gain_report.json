@@ -810,5 +810,10 @@
     ],
     "fingerprint_note": "raw artifacts live in a temporary workdir outside the package; sizes, sha256 and pixel/dpi metadata are recorded here so the comparison can be checked without absolute temporary paths",
     "skill_uses_only_declared_rules": "single_column"
-  }
+  },
+  "comparison_kind": "non-agent",
+  "agent_gain_verified": false,
+  "usage_gain": 0,
+  "usage_gain_status": "N/A_missing_real_dual_agent_arms",
+  "note": "脚本基线对照（非真实双 Agent 臂）；尚无真实双 Agent 臂原始日志，使用增益按 0/N/A 记录，不声称使用增益已验证。"
 }

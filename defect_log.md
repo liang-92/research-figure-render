@@ -26,3 +26,4 @@
 - 每条缺陷修完后跑同一组命令：`selftest/run_selftest.py --runs 3`、`baseline_compare.py`、`compliance_check.py`。
 - 只有"命令输出 + 报告文件"同时成立才算闭环，目视"看起来好了"不算。
 - 当前状态：P0 4 条全部清零，P1 6 条全部清零，P2 3 条中两条（D11 时间轴、D12 缺测灰底）已修，D09 已修；v0.8.6 追加 D15（P0 输入校验回退）与 D16（P1 溯源差异误降级）并已清零。唯一未做的是图例位置在数据密集时的自动避让，列为已知体验问题，写进 `LIMITS.md`。
+| D17 | P0 | v0.8.9 溯源 mismatch 只记 anomaly 仍可能 `status=ok`；角色推断无逐字段依据；不支持请求/显式缺列可能静默出图 | `run_case.py` 状态与校验；`figure_spec.py` 角色依据；`verify_figure.py` 独立重算 | mismatch 阻断降级并写 limits/failures；失败出口结构化非空；新增 role_inference 与单点/类别篡改拒绝负例 | 外部回归：10 共享案例×3 + 新边界×3；strict contract 零违规；篡改负例 strict verify 非零 |

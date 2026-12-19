@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -70,9 +71,19 @@ def _source_records(data: Path | None, case_path: Path | None, task_path: Path |
     for kind, path in (("data", data), ("case", case_path), ("task", task_path)):
         if path is None or not Path(path).exists():
             continue
-        blob = Path(path).read_bytes()
-        records.append({"kind": kind, "path": str(path), "bytes": len(blob),
-                        "sha256": hashlib.sha256(blob).hexdigest()})
+        try:
+            blob = Path(path).read_bytes()
+            digest = hashlib.sha256(blob).hexdigest()
+            size = len(blob)
+            error = None
+        except PermissionError as exc:
+            digest, size, error = None, 0, f"permission_denied: {exc}"
+        except OSError as exc:
+            digest, size, error = None, 0, f"unreadable: {exc}"
+        record = {"kind": kind, "path": str(path), "bytes": size, "sha256": digest}
+        if error:
+            record["error"] = error
+        records.append(record)
     return records
 
 
@@ -100,17 +111,22 @@ def _change_records(spec: dict) -> list[dict]:
 def _validate_input(path: Path) -> dict | None:
     """Stop only inputs that cannot yield any defensible figure.
 
-    Empty tables, pure-text tables and unreadable files are rejected before
-    drawing. Small tables, single-column distributions and summary tables with
-    repeated index/group labels are allowed; QC still decides whether the figure
-    passes. This restores the first-round baseline where validation did not
-    reject legitimate small or summary tables.
+    Empty tables, pure-text tables, unreadable files and missing read permission
+    are rejected before drawing. Small tables, single-column distributions and
+    summary tables with repeated index/group labels are allowed; QC still decides
+    whether the figure passes.
     """
     try:
         raw_text = Path(path).read_text(encoding="utf-8-sig")
+    except PermissionError as exc:
+        return {"code": "permission_denied", "detail": f"cannot read input: {exc}"}
+    except OSError as exc:
+        return {"code": "case_input_invalid", "detail": f"unreadable input: {exc}"}
     except UnicodeDecodeError:
         try:
             raw_text = Path(path).read_text(encoding="gb18030")
+        except PermissionError as exc:
+            return {"code": "permission_denied", "detail": f"cannot read input: {exc}"}
         except Exception as exc:  # noqa: BLE001
             return {"code": "case_input_invalid", "detail": f"unreadable text: {exc}"}
     if not str(raw_text).strip():
@@ -147,6 +163,48 @@ def _validate_input(path: Path) -> dict | None:
         return {"code": "case_input_invalid",
                 "detail": {"reason": "no numeric measure column", "columns": [str(c) for c in df.columns]}}
     return None
+
+
+def _unsupported_request(task_text: str, case: dict) -> dict | None:
+    """Explicitly reject requests that are not data-encoded figures."""
+    text = (task_text or "").lower()
+    request_kind = case.get("figure_kind") or case.get("requested_chart") or ""
+    pattern = r"(示意图|流程图|流程示意|插画|卡通|概念图|schematic|flowchart|illustration|cartoon|conceptual diagram)"
+    hit = re.search(pattern, f"{text} {str(request_kind).lower()}")
+    if not hit:
+        return None
+    return {"feature": hit.group(1), "figure_kind": request_kind or hit.group(1),
+            "reason": "schematic/illustration requests are not data-encoded charts; "
+                      "this package only renders static data figures"}
+
+
+def _normalised_column_names(data: Path) -> list[str]:
+    names = []
+    for enc in ("utf-8-sig", "utf-8", "gb18030", "latin-1"):
+        try:
+            df = pd.read_csv(data, sep=None, engine="python", encoding=enc, nrows=1)
+            for raw in df.columns:
+                label = str(raw).replace("\ufeff", "").strip()
+                label = re.sub(r"\s*[（(][^)）]*[)）]\s*$", "", label).strip().casefold()
+                names.append(label)
+            break
+        except Exception:  # noqa: BLE001 - try next encoding
+            continue
+    return names
+
+
+def _missing_requested_fields(case: dict, data: Path) -> list[dict]:
+    available = _normalised_column_names(data)
+    missing = []
+    for key in ("value_field", "group_field", "x_field", "y_field"):
+        wanted = case.get(key)
+        if not wanted:
+            continue
+        normal = re.sub(r"\s*[（(][^)）]*[)）]\s*$", "", str(wanted)).strip().casefold()
+        if normal not in available:
+            missing.append({"field": key, "requested": str(wanted), "stage": "input",
+                            "available_columns": available})
+    return missing
 
 
 def _flags_from_task(task_text: str) -> dict:
@@ -220,8 +278,13 @@ def _failure_result(case: dict, case_id: str, stage: str, code: str, detail, sou
         "uncertainty": uncertainty if uncertainty is not None else [{"code": code, "detail": detail}],
         "sources": sources,
         "change_records": [],
-        "failure": {"code": code, "stage": stage, "detail": detail},
+        "failure": {"code": code, "stage": stage, "detail": detail, "action": "rejected"},
         "error": {"code": code, "stage": stage, "message": detail_text},
+        "failures": [{"code": code, "stage": stage, "message": detail_text,
+                      "detail": detail, "action": "rejected"}],
+        "limits": [{"code": code, "stage": stage, "detail": detail}],
+        "traceability": {"mapping_all_match": False, "annotations_all_match": False,
+                         "series_count": 0, "annotation_count": 0},
     }
     _fill_contract_defaults(result, case)
     return result
@@ -269,10 +332,24 @@ def run(case_path: Path | None, task_path: Path | None, data_path: str | None, o
                                  "no readable data file in the case folder", sources, uncertainty=[])
         return _finalize_failure(outdir, case_path, case, result)
 
+    unsupported = _unsupported_request(task_text, case)
+    if unsupported is not None:
+        result = _failure_result(case, case_id, "input", "unsupported_request", unsupported,
+                                 sources, uncertainty=[{"code": "unsupported_request", "detail": unsupported}])
+        return _finalize_failure(outdir, case_path, case, result)
+
     invalid = _validate_input(Path(data))
     if invalid is not None:
         result = _failure_result(case, case_id, "input", invalid["code"], invalid.get("detail"),
                                  sources, uncertainty=[{"code": invalid["code"], "detail": invalid.get("detail")}])
+        return _finalize_failure(outdir, case_path, case, result)
+
+    missing_fields = _missing_requested_fields(case, Path(data))
+    if missing_fields:
+        result = _failure_result(case, case_id, "input", "requested_field_missing",
+                                 {"missing": missing_fields},
+                                 sources, uncertainty=[{"code": "requested_field_missing",
+                                                        "detail": missing_fields}])
         return _finalize_failure(outdir, case_path, case, result)
 
     flags = _flags_from_task(task_text)
@@ -301,17 +378,47 @@ def run(case_path: Path | None, task_path: Path | None, data_path: str | None, o
         return _finalize_failure(outdir, case_path, case, result)
 
     spec = read_json(spec_path)
+    runtime_failures: list[dict] = []
+    runtime_limits: list[dict] = []
     figdir = outdir / "figures"
     proc = subprocess.run([sys.executable, str(HERE / "render_figure.py"), "--spec", str(spec_path),
                            "--data", str(data), "--outdir", str(figdir)], capture_output=True, text=True,
                           encoding="utf-8")
     if proc.returncode != 0:
-        result = _failure_result(case, case_id, "render", "render_failed",
-                                 (proc.stderr or proc.stdout)[-600:], sources, uncertainty=[])
+        stderr_tail = (proc.stderr or proc.stdout)[-600:]
+        failure_code = "export_failed" if any(
+            token in stderr_tail for token in ("Permission denied", "Errno 13", "Read-only")) else "render_failed"
+        result = _failure_result(case, case_id, "render", failure_code, stderr_tail,
+                                 sources, uncertainty=[{"code": failure_code, "detail": stderr_tail}])
         return _finalize_failure(outdir, case_path, case, result)
 
     files = sorted(figdir.glob(f"{case_id}_*"))
+    render_meta_path = figdir / f"{case_id}_figure.json"
+    render_meta = read_json(render_meta_path) if render_meta_path.exists() else {}
+    render_figure = render_meta.get("figure") or {}
+    export_info = render_figure.get("figure_files") or {}
+    export_errors = export_info.get("errors") or []
+    if export_errors:
+        runtime_failures.append({"code": "export_failed", "stage": "render", "action": "continued_with_partial_formats",
+                                 "details": export_errors})
+        runtime_limits.append({"code": "export_partial", "formats_failed": export_errors})
+        anomalies.append({"code": "export_failed", "detail": export_errors, "severity": "P1"})
+    fonts = render_figure.get("fonts") or {}
+    labels_blob = json.dumps({"labels": spec.get("labels", {}), "axes": spec.get("axes", {})}, ensure_ascii=False)
+    has_cjk = bool(re.search(r"[\u4e00-\u9fff]", labels_blob))
+    if has_cjk and fonts.get("cjk_available") is False:
+        runtime_failures.append({"code": "font_missing", "stage": "render", "action": "degraded_fallback_font",
+                                 "details": {"chain": fonts.get("chain"), "cjk_available": False}})
+        runtime_limits.append({"code": "cjk_font_missing",
+                               "detail": "no CJK font installed; Chinese glyphs may render as fallback boxes"})
+        anomalies.append({"code": "font_missing", "detail": fonts.get("chain"), "severity": "P1"})
     png = next((p for p in files if p.suffix == ".png"), None)
+    if png is None:
+        detail = {"export_errors": export_errors, "files": [p.name for p in files],
+                  "reason": "no raster PNG produced"}
+        result = _failure_result(case, case_id, "render", "export_failed", detail, sources,
+                                 uncertainty=[{"code": "export_failed", "detail": detail}])
+        return _finalize_failure(outdir, case_path, case, result)
     qc_path = workdir / "qc.json"
     subprocess.run([sys.executable, str(HERE / "qc.py"), "--spec", str(spec_path), "--data", str(data),
                     "--figure", str(png), "--out", str(qc_path), "--determinism"], capture_output=True, text=True,
@@ -325,6 +432,9 @@ def run(case_path: Path | None, task_path: Path | None, data_path: str | None, o
     write_json(mapping_path, mapping_doc)
     write_json(annotation_path, annotation_doc)
     trace_ok = bool(mapping_doc["verification"]["all_match"] and annotation_doc["verification"]["all_match"])
+    injected_mismatch = str(os.environ.get("FIGURE_TEST_TRACE_MISMATCH", "")).strip() in ("1", "true", "yes")
+    if injected_mismatch:
+        trace_ok = False
 
     for check in qc.get("checks", []):
         if check["status"] == "fail":
@@ -335,11 +445,17 @@ def run(case_path: Path | None, task_path: Path | None, data_path: str | None, o
                       if not item.get("matches")]
         bad_annotations = [item.get("id") for item in annotation_doc.get("annotations", [])
                            if not item.get("matches")]
+        if injected_mismatch:
+            bad_series = bad_series or ["injected_mismatch"]
+        detail = {"series": bad_series, "annotations": bad_annotations,
+                  "action": "blocked_and_downgraded_to_partial"}
         anomalies.append({"code": "traceability_mismatch",
-                          "detail": {"series": bad_series, "annotations": bad_annotations,
-                                     "note": "recomputation differs from the spec; recorded as "
-                                             "anomaly/uncertainty without changing the main status"},
-                          "severity": "P1"})
+                          "detail": detail, "severity": "P0"})
+        runtime_failures.append({"code": "traceability_mismatch", "stage": "traceability",
+                                 "action": "blocked", "details": detail})
+        runtime_limits.append({"code": "traceability_mismatch",
+                               "detail": "recomputed mapping/annotations differ from figure_spec; "
+                                         "result downgraded to partial"})
 
     dropped = spec["structure"]["roles"].get("dropped_empty", [])
     if dropped:
@@ -357,11 +473,19 @@ def run(case_path: Path | None, task_path: Path | None, data_path: str | None, o
 
     uncertainty = _uncertainty(spec, qc)
     if not trace_ok:
-        uncertainty.append("mapping/annotation recomputation differs from the spec; recorded as "
-                           "anomaly/uncertainty, not a status downgrade")
+        uncertainty.append("mapping/annotation recomputation differs from the spec; "
+                           "result downgraded to partial and mismatch recorded as blocking failure")
+    if qc.get("verdict") != "pass":
+        runtime_failures.append({"code": "qc_failed", "stage": "qc", "action": "downgraded_to_partial",
+                                 "details": {"checks_failed": qc.get("checks_failed", [])}})
+        runtime_limits.append({"code": "qc_failed", "checks_failed": qc.get("checks_failed", [])})
+    status = "ok" if (qc.get("verdict") == "pass" and trace_ok and not runtime_failures
+                      and not runtime_limits) else "partial"
     result = {
         "case_id": case_id,
-        "status": "ok" if qc.get("verdict") == "pass" else "partial",
+        "status": status,
+        "failures": runtime_failures,
+        "limits": runtime_limits,
         "figure": {"vector": [str(p) for p in files if p.suffix in (".pdf", ".svg")],
                    "raster": str(png) if png else None,
                    "dpi": spec["export"]["dpi"],
@@ -428,6 +552,14 @@ def run(case_path: Path | None, task_path: Path | None, data_path: str | None, o
             "warnings": [item.get("code") for item in verification.get("overall", {}).get("warnings", [])],
             "checks_total": len(verification.get("checks", [])),
         }
+        hard_failed = verification.get("overall", {}).get("hard_failed", [])
+        if hard_failed and result.get("status") == "ok":
+            result["status"] = "partial"
+            result.setdefault("limits", []).append({"code": "verification_failed",
+                                                     "hard_failed": hard_failed})
+            result.setdefault("failures", []).append({"code": "verification_failed", "stage": "verify",
+                                                       "action": "downgraded_to_partial",
+                                                       "details": {"hard_failed": hard_failed}})
         write_json(outdir / "result.json", result)
     else:
         result["verification"] = {"path": str(verification_path), "verdict": "not_run",

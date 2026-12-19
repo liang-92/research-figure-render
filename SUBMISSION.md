@@ -1,6 +1,6 @@
 # SUBMISSION
 
-版本：提交版 v0.8.9（对应代码版本 0.1.14，2026-12-18 冻结）；50 个文件，合计 444241 字节（433.8 KB）。
+版本：v0.9.0（对应代码版本 0.1.15，2026-12-19）；50 个文件。
 
 ## 一、好任务
 
@@ -10,7 +10,7 @@
 
 ## 二、好作品
 
-**恢复第一轮主状态语义。** 只有无法生成图件（输入缺失/不可解析、空表、纯文本、无数值列）才 `status=failed`；已生成 PDF/SVG/PNG 且 QC 通过的正常用例必须 `status=ok`。`traceability_mismatch`、数据到图形映射或标注重算差异只写 anomaly 与 uncertainty，不强制把主状态降为 `partial`。输入校验不再用“少于 3 行/少于 2 列/重复 index”一刀切，合法小表、单列分布与汇总表继续出图，由 QC 判定。
+**状态与阻断边界（v0.9.0）。** 无法生成图件（输入缺失/不可解析、空表、纯文本、无数值列、明确要求的示意图/流程图/插画、显式请求但表中缺失的字段）为 `status=failed` 且 `failures` 非空；已出图但 QC fail、`figure_mapping.json` 或 `annotation_sources.json` 重算 mismatch、缺 CJK 字体回退或导出不完整一律降级 `partial` 并写 `limits/failures`，不静默 `ok`。合法小表、单列分布与汇总表继续出图，由 QC 判定。
 
 **规则外置。** 图型选择在 `rules/chart_selection.yaml`：13 条带优先级的规则、7 条硬禁用（无序分类不饼图、时间序列不并列柱、多变量不塞单轴、柱图不截断基线、截断 y 轴不标注、双 y 轴无说明、连续量彩虹色阶）。字号、栏宽、dpi、正态性阈值、显著性校正都在 yaml 中。
 
@@ -18,7 +18,7 @@
 
 **核对是产物。** `qc.json` 有 23 项检查，每项带 expected / actual / evidence。矢量文本一项以 PDF 为阻断面：PDF 不得有 `/Type3`、必须有嵌入字体；SVG 的 `<text>` 与 `font-family` 扫描只作为非阻断诊断写入 `warnings` / `audit`，不改变 QC verdict 与顶层 `status`。色差判定只有 CIEDE2000 dE00 ≥ 10.0 一个口径，CIE76 仅打印参考；`#878787` dE00 9.82 判 fail、`#888888` dE00 10.189 判 pass。实现按 Sharma/Wu/Dalal 2005 公式，自证 34/34 测试对，最大偏差 4.95e-5。
 
-**溯源证据保留。** `out/figure_mapping.json` 逐系列记录 x / y / colour 列、聚合方式、样本数、中心与区间，并从原始表重算比对；`out/annotation_sources.json` 逐条记录误差线、样本量、显著性字母、分箱、缺失格、轴范围的来源路径与重算值。任一 mismatch 写 `traceability_mismatch` anomaly 与 uncertainty，但不改变主状态（主状态仍由 QC 决定）。`reports/traceability-sample.json` 是 iris 案例的完整样例，3 个系列、8 条标注全部 `matches=true`。
+**溯源证据保留。** `out/figure_mapping.json` 逐系列记录 x / y / colour 列、聚合方式、样本数、中心与区间，并从原始表重算比对；`out/annotation_sources.json` 逐条记录误差线、样本量、显著性字母、分箱、缺失格、轴范围的来源路径与重算值。任一 mismatch 写 `traceability_mismatch` 结构化失败并将主状态降级为 `partial`；独立 `verify_figure.py` 从源数据重算序列值、n 与类别集合，篡改单点或类别即拒绝。`reports/traceability-sample.json` 是 iris 案例的完整样例，3 个系列、8 条标注全部 `matches=true`。
 
 **独立图稿核验。** `scripts/verify_figure.py` 只读输出目录中的 `result.json`、`figure_spec.json`、`qc.json`、`figure_mapping.json`、`annotation_sources.json` 与 PDF/SVG/PNG 重新推导 14 项核验（文件齐全、PNG 哈希、PDF 无 `/Type3` 且字体嵌入、SVG 文本诊断非阻断、DPI/像素、QC 对齐、映射表与图内标注表、字体/配色/标签、notes、源数据哈希），写 `out/verification.json` 并在 `result.json#verification` 回填 verdict；正常示例 14/14 pass，`contract_guard` 与 QC 仍独立运行。
 
