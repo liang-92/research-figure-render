@@ -28,7 +28,7 @@ python scripts/run_case.py \
 | 参数 | 必需 | 说明 |
 | --- | --- | --- |
 | `--case` | 否 | `case.json`，可提供 `case_id`、`data_path`、`profile`、`output_contract` |
-| `--task` | 否 | `task.md`，会从中识别"单栏/双栏"、"构成比"等少量开关 |
+| `--task` | 否 | `task.md`，会从中识别"单栏/双栏"、"构成比"等少量开关；若显式写明 SD / SEM / IQR（或“标准差/标准误/四分位距”），覆盖默认正态性选择的误差线口径 |
 | `--data` | 否 | 直接指定数据文件，优先于 `case.json` 里的路径 |
 | `--outdir` | 是 | 结果目录，内部会建 `work/` 与 `figures/` |
 

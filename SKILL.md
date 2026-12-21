@@ -31,6 +31,6 @@ python scripts/run_case.py --case case.json --task task.md --data data.csv --out
 
 状态语义：均通过为 `ok`；QC fail、溯源重算不一致、导出缺格式、字体缺失降级等为 `partial` 并把原因写入 `limits/failures/anomalies`；无法读入、空表、纯文本、无请求字段或明确不支持请求为 `failed` 且 `failures` 非空、结构化成错误码。失败出口同样输出契约骨架：`figure={}`、全部必填字段、合法类型枚举。
 
-关键判据：色差用 CIEDE2000 dE00 ≤ 10.0（`rules/export_spec.yaml`）；文字不转曲（PDF 嵌入字体、SVG 保留 `<text>`）；`figure_mapping.json` 与 `annotation_sources.json` 任一 mismatch 必须阻断或降级为 `partial` 并写 limits，不允许仅记 anomaly 仍输出 `ok`；多面板/facet 通过 `panel.mode=facet_wrap` 记录。字段角色、图型覆盖与示例见 `references/chart-selection.md`、`references/field-conventions.md`、`references/export-spec.md`、`reports/chart-coverage.md`、`reports/real-cases.md`。
+关键判据：色差用 CIEDE2000 dE00 ≤ 10.0（`rules/export_spec.yaml`）；文字不转曲（PDF 嵌入字体、SVG 保留 `<text>`）；`figure_mapping.json` 与 `annotation_sources.json` 任一 mismatch 必须阻断或降级为 `partial` 并写 limits，不允许仅记 anomaly 仍输出 `ok`；多面板/facet 通过 `panel.mode=facet_wrap` 记录。误差线默认按正态性选 mean ± SEM 或 median + IQR；task 显式写明 SD｜SEM｜IQR 时按显式口径（支持 mean ± SD），带重复的两因素分组柱同样绘制并在图注写明定义。字段角色、图型覆盖与示例见 `references/chart-selection.md`、`references/field-conventions.md`、`references/export-spec.md`、`reports/chart-coverage.md`、`reports/real-cases.md`。
 
-打包红线：UTF-8 文本 ≤50 个、单文件 ≤500 KB、总计 ≤2 MB、无二进制/符号链接/凭证；`SKILL.md` 保持精简，长表放 `references/` 与 `USAGE.md`。
+证据口径：只主张可核验的正确性与溯源，不主张性能优化或耗时下降；性能收益未证明。打包红线：UTF-8 文本 ≤50 个、单文件 ≤500 KB、总计 ≤2 MB、无二进制/符号链接/凭证；`SKILL.md` 保持精简，长表放 `references/` 与 `USAGE.md`。

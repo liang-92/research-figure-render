@@ -551,6 +551,77 @@ def check_tamper_rejection() -> dict:
                                    if isinstance(item, dict)))
         return results
 
+def check_error_bar_suite() -> dict:
+    """Grouped bars with replicates must carry SEM by default and SD when asked."""
+    import run_case as rc
+
+    grouped = ("dose,strain,zone (mm)\n"
+               "low,WT,30.1\nlow,WT,31.2\nlow,WT,29.8\nlow,mutA,27.5\nlow,mutA,28.6\nlow,mutA,27.9\n"
+               "mid,WT,38.2\nmid,WT,39.4\nmid,WT,37.8\nmid,mutA,34.1\nmid,mutA,35.3\nmid,mutA,34.7\n"
+               "high,WT,42.5\nhigh,WT,43.1\nhigh,WT,41.9\nhigh,mutA,39.8\nhigh,mutA,40.4\nhigh,mutA,39.1\n")
+    no_reps = ("dose,strain,zone (mm)\n"
+               "low,WT,30.1\nlow,mutA,27.5\nmid,WT,38.2\nmid,mutA,34.1\n"
+               "high,WT,42.5\nhigh,mutA,39.8\n")
+    expected = {}
+    for block in grouped.strip().splitlines()[1:]:
+        dose, strain, text = block.split(",")
+        expected.setdefault((dose, strain), []).append(float(text))
+
+    def spread_stats(values):
+        mean = sum(values) / len(values)
+        var = sum((value - mean) ** 2 for value in values) / (len(values) - 1)
+        sd = var ** 0.5
+        return mean, sd, sd / (len(values) ** 0.5)
+
+    variants = {
+        "grouped_default": (grouped, None, "sem", "SEM"),
+        "grouped_sd_task": (grouped, "请画分组柱状图，误差线使用 mean ± SD（标准差）。", "sd", "SD"),
+        "grouped_no_replicates": (no_reps, None, None, None),
+    }
+    checks, all_ok = {}, True
+    with tempfile.TemporaryDirectory(prefix="bohrium-a-errorbar-") as tmp:
+        for label, (csv_text, task_text, want_kind, want_word) in variants.items():
+            data_path = Path(tmp) / f"{label}.csv"
+            data_path.write_text(csv_text, encoding="utf-8")
+            task_path = None
+            if task_text:
+                task_path = Path(tmp) / f"{label}.md"
+                task_path.write_text(task_text, encoding="utf-8")
+            outdir = Path(tmp) / f"out_{label}"
+            with _env_override({}):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    result = rc.run(None, task_path, str(data_path), outdir)
+            spec = read_json(outdir / "work" / "figure_spec.json")
+            eb = spec.get("annotations", {}).get("error_bar")
+            row_checks = {
+                "status": result.get("status"),
+                "chart": (result.get("checks") or {}).get("chart"),
+                "qc_verdict": (result.get("checks") or {}).get("verdict"),
+                "verification": (result.get("verification") or {}).get("verdict"),
+                "kind": eb.get("kind") if eb else None,
+                "definition": eb.get("definition") if eb else None,
+            }
+            ok = (row_checks["status"] == "ok" and row_checks["chart"] == "grouped_bar"
+                  and row_checks["qc_verdict"] == "pass" and row_checks["verification"] == "pass")
+            if want_kind is None:
+                ok = ok and eb is None
+            else:
+                ok = ok and row_checks["kind"] == want_kind and want_word in (row_checks["definition"] or "")
+                values_ok = bool(eb and len(eb.get("values") or []) == len(expected))
+                for row in spec.get("summary") or []:
+                    mean, sd, sem = spread_stats(expected[tuple(row["levels"])])
+                    half = sd if want_kind == "sd" else sem
+                    lo, hi = mean - half, mean + half
+                    values_ok = values_ok and abs(row["centre"] - mean) <= 1e-5
+                    values_ok = values_ok and abs(row["lower"] - lo) <= 1e-5 and abs(row["upper"] - hi) <= 1e-5
+                ok = ok and values_ok
+                row_checks["whiskers_match_definition"] = values_ok
+            row_checks["pass"] = bool(ok)
+            checks[label] = row_checks
+            all_ok = all_ok and bool(ok)
+    return {"pass": all_ok, "variants": checks}
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=None,
@@ -619,6 +690,7 @@ def main(argv=None) -> int:
     vector_text_policy = check_vector_text_policy()
     boundary_suite = check_boundary_suite(runs=args.runs)
     tamper_rejection = check_tamper_rejection()
+    error_bar_suite = check_error_bar_suite()
     out_inside = out_path.resolve().is_relative_to(ROOT.resolve())
     package_unchanged = before == after and after["files"] == 50 and not out_inside
     report = {
@@ -634,12 +706,14 @@ def main(argv=None) -> int:
         "vector_text_policy": vector_text_policy,
         "boundary_suite": boundary_suite,
         "tamper_rejection": tamper_rejection,
+        "error_bar_suite": error_bar_suite,
         "results": results,
         "verdict": "pass" if (summary["cases_ok"] == summary["cases"] and
                               summary["deterministic_cases"] == summary["cases"] and
                               all(b["ok"] for b in branches.values()) and task_profile["pass"]
                               and input_validation["pass"] and vector_text_policy["pass"]
                               and boundary_suite["pass"] and tamper_rejection["pass"]
+                              and error_bar_suite["pass"]
                               and package_unchanged) else "fail",
     }
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -650,6 +724,7 @@ def main(argv=None) -> int:
                       "vector_text_policy": vector_text_policy["pass"],
                       "boundary_suite": boundary_suite["pass"],
                       "tamper_rejection": tamper_rejection["pass"],
+                      "error_bar_suite": error_bar_suite["pass"],
                       "files": after["files"], "bytes": after["bytes"], "out": str(out_path)},
                      ensure_ascii=False))
     return 0 if report["verdict"] == "pass" else 1

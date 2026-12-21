@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## v0.9.3 — 2026-12-21（分组柱误差棒遗漏修复与显式 SD 支持，代码 0.1.18）
+
+- `scripts/figure_spec.py`：`grouped_bar` 在单元有重复观测时补建 `annotations.error_bar`（此前渲染器已写好 `yerr` 分支，但规格阶段只对 `bar_error/hbar/line/multiline/violin` 生成误差棒，导致带重复的两因素分组柱静默无误差线）；无重复组仍不画。
+- `scripts/figure_spec.py`、`scripts/run_case.py`、`scripts/qc.py`、`scripts/verify_figure.py`：task 显式写明 SD/SEM/IQR 时按显式口径覆盖自动正态性选择（默认仍为 mean ± SEM 或 median + IQR）；`figure_mapping.json` 记录 `dispersion`，均值中心重算与独立核验兼容 `sem`/`sd`。
+- `selftest/run_selftest.py`：新增 `check_error_bar_suite`，覆盖带重复分组柱默认 SEM、task 显式 SD、无重复不画 3 个变体，断言误差棒种类、图注定义与须线上下界逐项等于独立重算值。
+- `README.md`、`SUBMISSION.md`、`SKILL.md`、`USAGE.md`、`LIMITS.md`、`references/chart-selection.md`、`rules/analysis.yaml`、`defect_log.md`：同步口径与版本。
+
+## v0.9.2 — 2026-12-20（文档口径与证据声明返修，代码 0.1.17）
+
+- `RUBRIC.md`、`SUBMISSION.md`：清理 v0.9.1 文档中过期的发布时态口径，改为不含远端状态断言的中性说明；保留 `GITHUB_URL.txt` 与仓库地址，版本以本 `CHANGELOG.md` 为准。
+- `RUBRIC.md`、`SUBMISSION.md`、`LIMITS.md`、`README.md`、`SKILL.md`：撤回性能优化/耗时下降主张，明确同输入墙钟记录中本包单次更慢、性能收益未证明；保留 heatmap_time、独立 verifier、篡改拒绝、coverage 15/15 与九类边界×3 正确性证据。
+- 算法与自测逻辑不改；保持 50 文件、non-agent/agent_gain_verified=false/使用增益 0/N/A，不写平台分或预测性分数。
+
 ## v0.9.1 — 2026-12-19（第三轮残余修复，代码 0.1.16）
 
 - `scripts/figure_spec.py`：`heatmap_time` 纳入 summary；summary 键按 `axes.y → axes.x` 的（行、时间）顺序生成；两向 `heatmap` 的轴语义与渲染器行/列对齐；矩阵单元固定按均值汇总并写入 `structure.role_inference` 依据。
@@ -8,7 +21,7 @@
 - `scripts/theme.py`：新增受控测试 failpoint `FIGURE_EXPORT_FAIL_FORMAT`，导出失败降级路径可复跑。
 - `selftest/run_selftest.py`：新增 `check_boundary_suite`（9 类边界 × 3 轮，保留结构化 result/failures/limits）与 `check_tamper_rejection`（单点值、单类别篡改均被 strict verifier 拒绝）。
 - `selftest/fixtures/coverage_fixtures.json`、`selftest/run_coverage.py`：新增 `cov_c1c2c3`、`cov_datetime`、`cov_heatmap_time_sites`（10 站点 time/site/value）并重跑 15 夹具矩阵。
-- `LIMITS.md`、`SUBMISSION.md`、`RUBRIC.md`、`README.md`：区分 facet_wrap（已支持）与整页混合图型拼版（不支持）；清理旧 GitHub 表述，与 v0.9.0 同步清单口径一致；仍不写预计分，不把未验证项写成已通过。
+- `LIMITS.md`、`SUBMISSION.md`、`RUBRIC.md`、`README.md`：区分 facet_wrap（已支持）与整页混合图型拼版（不支持）；清理旧 GitHub 表述；仍不写预计分，不把未验证项写成已通过。
 
 ## v0.9.0 — 2026-12-19（交叉复核增强轮）
 

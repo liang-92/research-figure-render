@@ -620,9 +620,10 @@ def _summary_series(frame, spec: dict) -> list[dict]:
         values = frame.loc[_level_mask(frame, fields, levels), y].dropna().to_numpy(dtype=float)
         if values.size == 0:
             continue
-        if row["dispersion"] == "sem":
+        if row["dispersion"] in ("sem", "sd"):
             centre = float(np.mean(values))
-            spread = float(np.std(values, ddof=1) / np.sqrt(values.size)) if values.size > 1 else 0.0
+            denom = np.sqrt(values.size) if row["dispersion"] == "sem" else 1.0
+            spread = float(np.std(values, ddof=1) / denom) if values.size > 1 else 0.0
             lower, upper, aggregation = centre - spread, centre + spread, "mean"
         else:
             centre = float(np.median(values))
@@ -645,6 +646,7 @@ def _summary_series(frame, spec: dict) -> list[dict]:
             "levels": levels,
             "columns": columns,
             "aggregation": aggregation,
+            "dispersion": row["dispersion"],
             "n": int(values.size),
             "value": round(centre, 6),
             "lower": round(lower, 6),

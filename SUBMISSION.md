@@ -1,6 +1,6 @@
 # SUBMISSION
 
-版本：v0.9.1（对应代码版本 0.1.16，2026-12-19）；50 个文件。
+版本：v0.9.3（对应代码版本 0.1.18，2026-12-21）；50 个文件。
 
 ## 一、好任务
 
@@ -10,7 +10,7 @@
 
 ## 二、好作品
 
-**状态与阻断边界（v0.9.1）。** 无法生成图件（输入缺失/不可解析、空表、纯文本、无数值列、明确要求的示意图/流程图/插画、显式请求但表中缺失的字段）为 `status=failed` 且 `failures` 非空；已出图但 QC fail、`figure_mapping.json` 或 `annotation_sources.json` 重算 mismatch、缺 CJK 字体回退或导出不完整一律降级 `partial` 并写 `limits/failures`，不静默 `ok`。合法小表、单列分布与汇总表继续出图，由 QC 判定。
+**状态与阻断边界（v0.9.3）。** 无法生成图件（输入缺失/不可解析、空表、纯文本、无数值列、明确要求的示意图/流程图/插画、显式请求但表中缺失的字段）为 `status=failed` 且 `failures` 非空；已出图但 QC fail、`figure_mapping.json` 或 `annotation_sources.json` 重算 mismatch、缺 CJK 字体回退或导出不完整一律降级 `partial` 并写 `limits/failures`，不静默 `ok`。合法小表、单列分布与汇总表继续出图，由 QC 判定。
 
 **规则外置。** 图型选择在 `rules/chart_selection.yaml`：13 条带优先级的规则、7 条硬禁用（无序分类不饼图、时间序列不并列柱、多变量不塞单轴、柱图不截断基线、截断 y 轴不标注、双 y 轴无说明、连续量彩虹色阶）。字号、栏宽、dpi、正态性阈值、显著性校正都在 yaml 中。
 
@@ -26,11 +26,12 @@
 
 ## 三、好效果
 
-本机 2026-12-17 实测；命令在包内，运行输出写到包外临时目录，包内清单不因自测改变：
+本机 2026-12-21 实测；命令在包内，运行输出写到包外临时目录，包内清单不因自测改变：
 
 | 项目 | 结果 | 证据 |
 | --- | --- | --- |
 | 自测四案例与边界 | 4 案例 × 3 轮 `status=ok`、PNG 哈希一致；9 类边界 × 3 轮各保留结构化 `result/failures/limits`，包内仍 50 文件 | `python selftest/run_selftest.py --out "%TEMP%/a-selftest/report.json"`（报告在包外） |
+| 分组柱误差棒（v0.9.3） | 带重复的两因素数据默认 `grouped_bar` + mean ± SEM；task 显式要求 SD 时为 mean ± SD；无重复组保持不画；3 个变体 QC 与独立核验均 pass，须线数值与重算一致 | `selftest/run_selftest.py#check_error_bar_suite` |
 | 输入校验正/负例 | 空表/空白文件/非数值仍 `failed`；2 行、单列数值、重复 index、单位差异、20 列宽表、长标签均出图、`status=ok` 且独立核验 `pass` | `selftest/run_selftest.py#check_input_validation` |
 | 独立图稿核验 | 示例 normal 14/14 pass；SVG 文本变体不降级；PDF `/Type3` 仍阻断；篡改单点值和单类别各被拒绝 | `scripts/verify_figure.py`；`selftest/run_selftest.py#check_vector_text_policy`、`#check_tamper_rejection` |
 | 示例 case | `examples/example_case.json` 运行 `status=ok` 并出图；`contract_guard.py` rc=0（8 字段全过） | `examples/README.md`、`examples/example_case.json#output_contract` |
@@ -41,6 +42,6 @@
 | 图型与禁用 | 12 种图型 12/12 有 case 且 0 失败，另含 3 个回归夹具（c1/c2/c3、带小时日期、10 站点 heatmap_time）；7 条硬禁用 7/7 触发、合规图 0 误报 | `reports/chart-coverage.md` |
 | 溯源 | iris 3 个系列、8 条标注全部 `matches=true`；自测 4 案例与真实 3 案例 `all_match=true` | `reports/traceability-sample.json` |
 
-诚实标注：`na` 表示该检查对当前图型或当前运行不适用（如无误差线、无显著性字母、单系列无图例、未开启决定性复跑），不计入通过率分母，也不等于失败；计数统一为 pass / na / fail 三元组。裸基线是包内 `scripts/baseline_compare.py` 的朴素 Matplotlib 路径，不是外部评审；它使用系统默认字体，中文列名会出现缺字形警告，这是基线自身问题，不计入增益。本包单次运行比朴素路径慢，因为要出三种格式并自查；省的是人工返工，不是机器时间。
+诚实标注：`na` 表示该检查对当前图型或当前运行不适用（如无误差线、无显著性字母、单系列无图例、未开启决定性复跑），不计入通过率分母，也不等于失败；计数统一为 pass / na / fail 三元组。裸基线是包内 `scripts/baseline_compare.py` 的朴素 Matplotlib 路径，不是外部评审；它使用系统默认字体，中文列名会出现缺字形警告，这是基线自身问题，不计入增益。本包单次运行比朴素路径慢，因为要出三种格式并自查；省的是人工返工，不是机器时间。本包不主张耗时下降或性能优化已证明，性能收益未证明。
 
-GitHub 公开链接：`GITHUB_URL.txt` 按两行格式记录公开仓库地址；v0.9.0 已列入 `github_release` 清单（files_verified_identical=true）。v0.9.1 为本地修订包，GitHub 同步以另行确认后的清单为准，不在包内声称新版本已上线或计入任何分数。
+GitHub 公开链接：`GITHUB_URL.txt` 按两行格式记录公开仓库地址（https://github.com/liang-92/research-figure-render）；版本记录以 `CHANGELOG.md` 为准。本包不声明远端同步状态，是否计分由平台判定，不声称已获得加分，也不写入任何平台分数或预测性分数。

@@ -13,7 +13,8 @@ variance:
   alpha: 0.05
 
 dispersion:
-  # Chosen per group after the normality decision above.
+  # Chosen per group after the normality decision above; an explicit SD/SEM/IQR
+  # request in task.md overrides this automatic choice.
   normal: sem        # mean +- standard error of the mean
   nonnormal: iqr     # median, whiskers = 25th/75th percentile
   definition_text:

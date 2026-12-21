@@ -281,7 +281,7 @@ def run(spec_path: Path, data_path: Path, figure_path: Path | None = None, rules
             subset = df.loc[mask, y_field].dropna().to_numpy(dtype=float)
             if subset.size == 0:
                 continue
-            recomputed = float(np.mean(subset)) if row["dispersion"] == "sem" else float(np.median(subset))
+            recomputed = float(np.mean(subset)) if row["dispersion"] in ("sem", "sd") else float(np.median(subset))
             if abs(recomputed - row["centre"]) > max(1e-6, abs(recomputed) * 1e-6):
                 mismatches.append({"levels": row["levels"], "spec": row["centre"], "data": round(recomputed, 6)})
         checks.append(_check("bar_values", "every plotted centre equals the mean/median recomputed from the rows",

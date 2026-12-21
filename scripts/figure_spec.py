@@ -521,8 +521,25 @@ def select_chart(desc: dict, rules: dict) -> dict:
 # --------------------------------------------------------------------------- #
 
 
-def _dispersion(values: np.ndarray, ana: dict) -> tuple[float, float, float, str]:
-    """Centre plus the two bounds that the whisker will span."""
+def _dispersion(values: np.ndarray, ana: dict,
+                override: str | None = None) -> tuple[float, float, float, str]:
+    """Centre plus the two bounds that the whisker will span.
+
+    An explicit task-level request for SD, SEM or IQR wins over the automatic
+    Shapiro-based choice; without such a request the existing rule is unchanged.
+    """
+    if override == "sd":
+        centre = float(np.mean(values))
+        spread = float(np.std(values, ddof=1)) if len(values) > 1 else 0.0
+        return centre, centre - spread, centre + spread, "sd"
+    if override == "sem":
+        centre = float(np.mean(values))
+        spread = float(np.std(values, ddof=1) / np.sqrt(len(values))) if len(values) > 1 else 0.0
+        return centre, centre - spread, centre + spread, "sem"
+    if override == "iqr":
+        centre = float(np.median(values))
+        q1, q3 = (float(v) for v in np.percentile(values, [25, 75]))
+        return centre, q1, q3, "iqr"
     normal = True
     if len(values) >= ana["normality"]["min_n"]:
         try:
@@ -541,7 +558,7 @@ def _dispersion(values: np.ndarray, ana: dict) -> tuple[float, float, float, str
 
 
 def group_summary(df: pd.DataFrame, y: str, keys: list[str], ana: dict,
-                  force_mean: bool = False) -> list[dict]:
+                  force_mean: bool = False, dispersion_override: str | None = None) -> list[dict]:
     out = []
     for name, block in df.groupby(keys, sort=False):
         name = name if isinstance(name, tuple) else (name,)
@@ -553,7 +570,7 @@ def group_summary(df: pd.DataFrame, y: str, keys: list[str], ana: dict,
             sem = float(np.std(values, ddof=1) / np.sqrt(values.size)) if values.size > 1 else 0.0
             lo, hi, kind = centre - sem, centre + sem, "sem"
         else:
-            centre, lo, hi, kind = _dispersion(values, ana)
+            centre, lo, hi, kind = _dispersion(values, ana, dispersion_override)
         out.append(
             {
                 "levels": [str(v) for v in name],
@@ -905,9 +922,14 @@ def build_spec(
             ):
                 keys.append(color_meta["key"])
         summary = group_summary(df, y_meta["key"], keys, ana,
-                                force_mean=chart_type in ("heatmap", "heatmap_time")) if keys else []
+                                force_mean=chart_type in ("heatmap", "heatmap_time"),
+                                dispersion_override=flags.get("dispersion")) if keys else []
         kinds = sorted({r["dispersion"] for r in summary})
-        if chart_type in ("bar_error", "hbar", "line", "multiline", "violin"):
+        has_error_bars = (
+            chart_type in ("bar_error", "hbar", "line", "multiline", "violin")
+            or (chart_type == "grouped_bar" and any(r["n"] > 1 for r in summary))
+        )
+        if has_error_bars:
             annotations["error_bar"] = {
                 "kind": kinds[0] if kinds else "sem",
                 "definition": ana["dispersion"]["definition_text"].get(kinds[0] if kinds else "sem", ""),
@@ -1156,6 +1178,20 @@ def _n_phrase(annotations: dict, desc: dict) -> str:
     return f"Sample size: n={rows} rows."
 
 
+def _requested_dispersion(task_text: str) -> str | None:
+    """Honour an explicit dispersion wording in task.md; otherwise keep the rule default."""
+    text = (task_text or "").casefold()
+    if not text:
+        return None
+    if re.search(r"(?:\bsd\b|标准差|standard\s+deviation)", text):
+        return "sd"
+    if re.search(r"(?:sem\b|标准误|standard\s+error)", text):
+        return "sem"
+    if re.search(r"(?:\biqr\b|四分位距|interquartile)", text):
+        return "iqr"
+    return None
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="build figure_spec.json from a raw table")
     ap.add_argument("--data", required=True)
@@ -1199,7 +1235,8 @@ def main(argv=None) -> int:
         write_json(Path(args.out), payload)
         print(json.dumps(payload, ensure_ascii=False, indent=2))
         return 3
-    flags = {"part_of_whole": args.part_of_whole, "log_y": True if args.log_y else None}
+    flags = {"part_of_whole": args.part_of_whole, "log_y": True if args.log_y else None,
+             "dispersion": _requested_dispersion(task_text)}
     desc = build_descriptors(df, roles, rules["field_conventions"], rules["analysis"], flags)
     desc["source_path"] = str(Path(args.data).resolve())
     desc["source_sha256"] = hashlib.sha256(Path(args.data).read_bytes()).hexdigest()

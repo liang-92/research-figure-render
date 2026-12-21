@@ -123,7 +123,8 @@ def _recompute_traceability(spec: dict, result: dict, mapping: dict, annotations
                 values = frame.loc[mask_for(fields, levels), y].dropna().to_numpy(dtype=float)
                 if aggregation == "mean":
                     centre = float(np.mean(values))
-                    spread = float(np.std(values, ddof=1) / np.sqrt(values.size)) if values.size > 1 else 0.0
+                    denom = np.sqrt(values.size) if (item.get("dispersion") or "sem") == "sem" else 1.0
+                    spread = float(np.std(values, ddof=1) / denom) if values.size > 1 else 0.0
                     lower, upper = centre - spread, centre + spread
                 else:
                     centre = float(np.median(values))
