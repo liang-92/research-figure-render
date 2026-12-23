@@ -9,7 +9,7 @@ description: 把原始数据表变成可投稿图件：按数据结构选图型�
 
 ## 输入与边界
 
-按顺序读 `case.json`、`task.md`、`rules/field_conventions.yaml`。数据表首行表头、一列一变量，单位写在括号内；缺失值识别空、NA、NaN、`-`、`无`、`缺失`。CSV 会依次尝试 utf-8-sig、utf-8、gb18030、latin-1，支持中文列名与 GBK。不处理交互看板、示意图/流程图/插画、预测外推或 DICOM/FITS；task 明确要求示意图/流程图/插画时显式失败并写 `failures/limits`，不静默出图。case 或 task 显式指定的字段在表中不存在时显式失败，写明缺失字段。
+按顺序读 `case.json`、`task.md`、`rules/field_conventions.yaml`；省略参数时自动读取 `/input/case.json`（兼容 `/input/input/case.json`），`task.md` 按“显式 `--task` > case 同目录 > case 所在 `input` 根目录 > 默认输入根”发现，默认输出 `/app/output`，显式 `--case/--task/--data/--outdir` 优先；空或不可读的 task 按无 task 继续并留 warning。字段优先级为 task 显式列名 > case/encoding/字段别名 > case.chart > 自动推断；最终 `encoding.x/y` 从解析字段派生，x/y 不得相同，显式 x 不被 `chart.group` 覆盖（group 作为颜色/系列），声明字段未使用或 x=y 由独立核验硬拒绝。数据表可按 `dataset`、`dataset_path`、`csv`、`data_file`、`source`、`table_path`、`inputs`、`files` 发现（相对 case 目录解析），全缺时递归扫描 case 目录的 `.csv/.tsv/.txt/.xlsx`（跳过 `task.md`、字典、契约、报告；优先 `data/measure/observation/raw` 命名，再取数值列数与行数最多且非全文本的表）。数据表首行表头、一列一变量，单位写在括号内；缺失值识别空、NA、NaN、`-`、`无`、`缺失`。CSV 会依次尝试 utf-8-sig、utf-8、gb18030、latin-1，支持中文列名与 GBK。不处理交互看板、示意图/流程图/插画、建模外推或 DICOM/FITS；task 明确要求示意图/流程图/插画时显式失败并写 `failures/limits`，不静默出图。case 或 task 显式指定的字段在表中不存在时显式失败，写明缺失字段。
 
 一条命令跑完整链（无法出图写 failed，已出图但 QC/溯源/导出未过写 partial）：
 

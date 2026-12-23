@@ -199,6 +199,55 @@ def verify(outdir: Path) -> dict:
                           "chart": spec.get("chart"), "encoding": spec.get("encoding"),
                           "export": spec.get("export"), "annotations_present": sorted(spec.get("annotations", {}))}))
 
+    # 2b declared field consistency: the emitted encoding must use the fields the
+    # case/task declared, with distinct x and y when two different fields were named.
+    roles_block = (spec.get("structure") or {}).get("roles") or {}
+    forced = roles_block.get("forced") or {}
+    encoding_block = spec.get("encoding") or {}
+    enc_x = (encoding_block.get("x") or {}).get("field")
+    enc_y = (encoding_block.get("y") or {}).get("field")
+    used = {enc_x, enc_y}
+    for key in ("color", "row"):
+        field = (encoding_block.get(key) or {}).get("field")
+        if field:
+            used.add(field)
+    if (spec.get("panel") or {}).get("by"):
+        used.add(spec["panel"]["by"])
+    if (roles_block.get("facet") or None):
+        used.add(roles_block["facet"])
+    issues = []
+    if enc_x and enc_y and enc_x == enc_y:
+        issues.append({"reason": "encoding_x_equals_encoding_y", "x": enc_x, "y": enc_y})
+    if forced.get("x_field") and enc_x != forced.get("x_field"):
+        issues.append({"reason": "declared_x_field_not_used_as_x", "declared": forced.get("x_field"),
+                       "encoding_x": enc_x})
+    if forced.get("y_field") and enc_y != forced.get("y_field"):
+        issues.append({"reason": "declared_y_field_not_used_as_y", "declared": forced.get("y_field"),
+                       "encoding_y": enc_y})
+    elif not forced.get("y_field") and forced.get("value_field") and enc_y != forced.get("value_field"):
+        issues.append({"reason": "declared_value_field_not_used_as_y", "declared": forced.get("value_field"),
+                       "encoding_y": enc_y})
+    group_declared = forced.get("group_field")
+    if group_declared:
+        if forced.get("x_field") and forced.get("x_field") != group_declared:
+            other_roles = set()
+            for key in ("color", "row"):
+                field = (encoding_block.get(key) or {}).get("field")
+                if field:
+                    other_roles.add(field)
+            if (spec.get("panel") or {}).get("by"):
+                other_roles.add(spec["panel"]["by"])
+            if group_declared not in other_roles and group_declared != enc_y:
+                issues.append({"reason": "declared_group_field_not_used", "declared": group_declared,
+                               "encoded_fields": sorted(v for v in used if v)})
+        elif group_declared not in used:
+            issues.append({"reason": "declared_group_field_not_used", "declared": group_declared,
+                           "encoded_fields": sorted(v for v in used if v)})
+    checks.append(_check("declared_field_consistency", "pass" if not issues else "fail",
+                         {"issues": issues, "declared": forced,
+                          "encoding": {"x": enc_x, "y": enc_y, "color": (encoding_block.get("color") or {}).get("field")},
+                          "used_fields": sorted(v for v in used if v)}))
+
     figure = result.get("figure") or {}
     vector_paths = [Path(item) for item in (figure.get("vector") or [])]
     raster_path = Path(figure["raster"]) if figure.get("raster") else None

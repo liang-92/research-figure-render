@@ -814,6 +814,6 @@
   "comparison_kind": "non-agent",
   "agent_gain_verified": false,
   "usage_gain": 0,
-  "usage_gain_status": "N/A_missing_real_dual_agent_arms",
-  "note": "脚本基线对照（非真实双 Agent 臂）；尚无真实双 Agent 臂原始日志，使用增益按 0/N/A 记录，不声称使用增益已验证。"
+  "usage_gain_status": "N/A_unverified",
+  "note": "脚本基线对照；仅记录包内脚本实测值，使用增益按 0/N/A 记录，不作为端到端使用增益证据。"
 }

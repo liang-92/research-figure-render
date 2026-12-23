@@ -33,7 +33,7 @@ def _resolve(candidate: str | Path, base: Path | None) -> Path | None:
     """Resolve a case-relative path against the case file's own folder.
 
     A case.json that says "data.csv" means the file next to it, not the file in
-    whatever directory the caller happened to run from; the platform mounts the
+    whatever directory the caller happened to run from; the runtime mounts the
     case folder, so relative paths must follow the case, not the shell.
     """
     path = Path(candidate)
@@ -44,25 +44,133 @@ def _resolve(candidate: str | Path, base: Path | None) -> Path | None:
     return path if path.exists() else None
 
 
+DATA_SUFFIXES = (".csv", ".tsv", ".txt", ".xlsx", ".xls")
+NON_DATA_SUFFIXES = (".json", ".md", ".yaml", ".yml", ".py", ".log", ".pdf", ".png", ".svg")
+DATA_KEYS = ("data_path", "dataset_path", "dataset", "data", "csv", "data_file", "source",
+             "table_path", "table", "input", "file")
+INPUT_BLOCK_KEYS = ("inputs", "files", "tables", "attachments")
+PATH_OBJECT_KEYS = ("path", "file", "file_path", "filepath", "dataset", "dataset_path",
+                    "table", "table_path", "csv", "data", "data_path", "source", "href", "url")
+_RESERVED_INPUT_META = {"format", "delimiter", "sep", "encoding", "description", "role",
+                        "columns", "fields", "mapping", "sheet", "header", "comment", "notes"}
+_EXCLUDED_SCAN_TOKENS = ("dict", "dictionary", "contract", "report", "readme",
+                         "license", "schema", "manifest", "rules", "notes", "changelog")
+
+
+def _iter_path_values(value, base: Path | None, depth: int = 0):
+    """Yield existing files named by a string, object, list or mapping."""
+    if depth > 6 or value is None:
+        return
+    if isinstance(value, (str, Path)):
+        text = str(value).strip()
+        if not text or "\n" in text or len(text) > 1000:
+            return
+        found = _resolve(text, base)
+        if found is not None and found.is_file():
+            yield found
+        return
+    if isinstance(value, dict):
+        for key in PATH_OBJECT_KEYS:
+            if key in value:
+                yield from _iter_path_values(value[key], base, depth + 1)
+        for key, item in value.items():
+            if str(key).strip().lower() in PATH_OBJECT_KEYS:
+                continue
+            if str(key).strip().lower() in _RESERVED_INPUT_META:
+                continue
+            yield from _iter_path_values(item, base, depth + 1)
+        return
+    if isinstance(value, (list, tuple)):
+        for item in value:
+            yield from _iter_path_values(item, base, depth + 1)
+
+
 def _pick_data(case: dict, explicit: str | None, base: Path | None = None) -> Path | None:
     if explicit:
         return Path(explicit)
-    for key in ("data_path", "data", "input", "table", "file"):
-        value = case.get(key)
-        if isinstance(value, str):
-            found = _resolve(value, base)
-            if found is not None:
+    for key in DATA_KEYS:
+        if key not in case:
+            continue
+        for found in _iter_path_values(case.get(key), base):
+            if found.suffix.lower() not in NON_DATA_SUFFIXES:
                 return found
-    for key in ("inputs", "files"):
-        block = case.get(key)
-        if isinstance(block, list):
-            for item in block:
-                candidate = item if isinstance(item, str) else (item.get("path") if isinstance(item, dict) else None)
-                if candidate:
-                    found = _resolve(candidate, base)
-                    if found is not None:
-                        return found
+    for key in INPUT_BLOCK_KEYS:
+        if key not in case:
+            continue
+        for found in _iter_path_values(case.get(key), base):
+            if found.suffix.lower() not in NON_DATA_SUFFIXES:
+                return found
+    if base is not None and Path(base).is_dir():
+        return _scan_data_dir(Path(base))
     return None
+
+
+def _scan_data_dir(base: Path) -> Path | None:
+    """Find the most informative data table under the case folder."""
+    candidates = []
+    for path in sorted(Path(base).rglob("*")):
+        if not path.is_file():
+            continue
+        if path.suffix.lower() not in DATA_SUFFIXES:
+            continue
+        try:
+            rel_parts = path.relative_to(base).parts
+        except ValueError:
+            rel_parts = path.parts
+        if any(part.startswith(".") or part in ("__pycache__", "node_modules", "output", "out")
+               for part in rel_parts[:-1]):
+            continue
+        stem = path.stem.lower()
+        name = path.name.lower()
+        if any(token in name or token in stem for token in _EXCLUDED_SCAN_TOKENS):
+            continue
+        stats = _data_candidate_stats(path)
+        if stats is None:
+            continue
+        numeric_cols, rows = stats
+        preferred = any(token in stem for token in ("data", "measure", "observation", "raw"))
+        candidates.append((path, numeric_cols, rows, preferred))
+    if not candidates:
+        return None
+    pooled = [item for item in candidates if item[3]] or candidates
+    pooled.sort(key=lambda item: (item[1], item[2]), reverse=True)
+    return pooled[0][0]
+
+
+def _read_table_preview(path: Path, nrows: int | None = None) -> pd.DataFrame:
+    path = Path(path)
+    if path.suffix.lower() in (".xlsx", ".xls"):
+        return pd.read_excel(path, nrows=nrows)
+    last = None
+    for enc in ("utf-8-sig", "utf-8", "gb18030", "latin-1"):
+        try:
+            return pd.read_csv(path, sep=None, engine="python", encoding=enc, nrows=nrows)
+        except Exception as exc:  # noqa: BLE001 - try next encoding
+            last = exc
+    if last is not None:
+        raise last
+    return pd.DataFrame()
+
+
+def _data_candidate_stats(path: Path) -> tuple[int, int] | None:
+    try:
+        df = _read_table_preview(path)
+    except Exception:  # noqa: BLE001 - unreadable candidate is skipped
+        return None
+    if df.empty or df.shape[1] == 0:
+        return None
+    numeric = 0
+    for name in df.columns:
+        series = df[name]
+        nonnull = int(series.notna().sum())
+        if not nonnull:
+            continue
+        parsed = pd.to_numeric(series.astype(str).str.replace(r"[,\s]", "", regex=True), errors="coerce")
+        if int(parsed.notna().sum()) / nonnull >= 0.8:
+            numeric += 1
+    if numeric == 0:
+        return None
+    return numeric, int(len(df))
 
 
 def _source_records(data: Path | None, case_path: Path | None, task_path: Path | None) -> list[dict]:
@@ -116,35 +224,47 @@ def _validate_input(path: Path) -> dict | None:
     summary tables with repeated index/group labels are allowed; QC still decides
     whether the figure passes.
     """
-    try:
-        raw_text = Path(path).read_text(encoding="utf-8-sig")
-    except PermissionError as exc:
-        return {"code": "permission_denied", "detail": f"cannot read input: {exc}"}
-    except OSError as exc:
-        return {"code": "case_input_invalid", "detail": f"unreadable input: {exc}"}
-    except UnicodeDecodeError:
+    path = Path(path)
+    suffix = path.suffix.lower()
+    if suffix in (".xlsx", ".xls"):
         try:
-            raw_text = Path(path).read_text(encoding="gb18030")
+            df = pd.read_excel(path)
         except PermissionError as exc:
             return {"code": "permission_denied", "detail": f"cannot read input: {exc}"}
         except Exception as exc:  # noqa: BLE001
-            return {"code": "case_input_invalid", "detail": f"unreadable text: {exc}"}
-    if not str(raw_text).strip():
-        return {"code": "empty_table", "detail": "file is empty or whitespace only"}
-    lines = str(raw_text).splitlines()
-    head = lines[0] if lines else ""
-    sep = next((candidate for candidate in (",", "\t", ";", "|") if candidate in head), ",")
-    try:
-        df = pd.read_csv(path, sep=sep, encoding="utf-8-sig")
-    except pd.errors.EmptyDataError:
-        return {"code": "empty_table", "detail": "no readable columns"}
-    except UnicodeDecodeError:
+            return {"code": "case_input_invalid", "detail": f"unreadable workbook: {exc}"}
+        if df.empty or df.shape[1] == 0:
+            return {"code": "empty_table", "detail": {"rows": int(df.shape[0]), "columns": int(df.shape[1])}}
+    else:
         try:
-            df = pd.read_csv(path, sep=sep, encoding="gb18030")
+            raw_text = path.read_text(encoding="utf-8-sig")
+        except PermissionError as exc:
+            return {"code": "permission_denied", "detail": f"cannot read input: {exc}"}
+        except OSError as exc:
+            return {"code": "case_input_invalid", "detail": f"unreadable input: {exc}"}
+        except UnicodeDecodeError:
+            try:
+                raw_text = path.read_text(encoding="gb18030")
+            except PermissionError as exc:
+                return {"code": "permission_denied", "detail": f"cannot read input: {exc}"}
+            except Exception as exc:  # noqa: BLE001
+                return {"code": "case_input_invalid", "detail": f"unreadable text: {exc}"}
+        if not str(raw_text).strip():
+            return {"code": "empty_table", "detail": "file is empty or whitespace only"}
+        lines = str(raw_text).splitlines()
+        head = lines[0] if lines else ""
+        sep = next((candidate for candidate in (",", "\t", ";", "|") if candidate in head), ",")
+        try:
+            df = pd.read_csv(path, sep=sep, encoding="utf-8-sig")
+        except pd.errors.EmptyDataError:
+            return {"code": "empty_table", "detail": "no readable columns"}
+        except UnicodeDecodeError:
+            try:
+                df = pd.read_csv(path, sep=sep, encoding="gb18030")
+            except Exception as exc:  # noqa: BLE001
+                return {"code": "case_input_invalid", "detail": f"unreadable CSV: {exc}"}
         except Exception as exc:  # noqa: BLE001
             return {"code": "case_input_invalid", "detail": f"unreadable CSV: {exc}"}
-    except Exception as exc:  # noqa: BLE001
-        return {"code": "case_input_invalid", "detail": f"unreadable CSV: {exc}"}
 
     rows, cols = int(df.shape[0]), int(df.shape[1])
     if df.empty or cols == 0 or df.dropna(how="all").empty:
@@ -180,24 +300,142 @@ def _unsupported_request(task_text: str, case: dict) -> dict | None:
 
 def _normalised_column_names(data: Path) -> list[str]:
     names = []
-    for enc in ("utf-8-sig", "utf-8", "gb18030", "latin-1"):
-        try:
-            df = pd.read_csv(data, sep=None, engine="python", encoding=enc, nrows=1)
-            for raw in df.columns:
-                label = str(raw).replace("\ufeff", "").strip()
-                label = re.sub(r"\s*[（(][^)）]*[)）]\s*$", "", label).strip().casefold()
-                names.append(label)
-            break
-        except Exception:  # noqa: BLE001 - try next encoding
-            continue
+    try:
+        df = _read_table_preview(data, nrows=1)
+    except Exception:  # noqa: BLE001 - unreadable input is handled by validation
+        return names
+    for raw in df.columns:
+        label = str(raw).replace("\ufeff", "").strip()
+        label = re.sub(r"\s*[（(][^)）]*[)）]\s*$", "", label).strip().casefold()
+        names.append(label)
     return names
 
 
-def _missing_requested_fields(case: dict, data: Path) -> list[dict]:
+FIELD_ALIAS_GROUPS = {
+    "x_field": ("x_field", "x", "xvar", "x_var", "independent", "time_field"),
+    "y_field": ("y_field", "y", "yvar", "y_var", "outcome", "value_field", "measure"),
+    "group_field": ("group_field", "group", "group_by", "factor", "color", "hue", "category"),
+    "facet_field": ("facet_field", "facet", "panel", "panel_by"),
+    "value_field": ("value_field", "values", "value", "count"),
+}
+FIELD_NESTED_BLOCKS = ("chart", "encoding", "fields")
+_FIELD_NAME_KEYS = ("field", "name", "column", "key", "value", "path")
+
+
+def _norm_key(key) -> str:
+    return str(key).strip().lower().replace("-", "_").replace(" ", "_")
+
+
+def _extract_field_name(value) -> str | None:
+    if isinstance(value, str):
+        text = value.strip().strip("`\"'")
+        return text or None
+    if isinstance(value, dict):
+        lowered = {_norm_key(k): v for k, v in value.items()}
+        for key in _FIELD_NAME_KEYS:
+            if key in lowered and isinstance(lowered[key], str) and lowered[key].strip():
+                return lowered[key].strip().strip("`\"'")
+        return None
+    if isinstance(value, (list, tuple)):
+        for item in value:
+            got = _extract_field_name(item)
+            if got:
+                return got
+    return None
+
+
+def _mapping_from_block(block) -> dict:
+    if not isinstance(block, dict):
+        return {}
+    lowered = {_norm_key(k): v for k, v in block.items()}
+    out = {}
+    for role, aliases in FIELD_ALIAS_GROUPS.items():
+        for alias in aliases:
+            if alias in lowered:
+                value = _extract_field_name(lowered[alias])
+                if value:
+                    out[role] = value
+                    break
+    return out
+
+
+def _collect_nested_blocks(block: dict) -> list[dict]:
+    found = []
+    for key in FIELD_NESTED_BLOCKS:
+        nested = block.get(key)
+        if isinstance(nested, dict):
+            found.append(nested)
+    return found
+
+
+def _case_field_mapping(case: dict) -> dict:
+    """Normalise field aliases from case.json, chart/encoding/fields blocks included."""
+    merged: dict[str, str] = {}
+    for key in FIELD_NESTED_BLOCKS:
+        block = case.get(key)
+        if not isinstance(block, dict):
+            continue
+        for nested in [block] + _collect_nested_blocks(block):
+            merged.update(_mapping_from_block(nested))
+    merged.update(_mapping_from_block(case))
+    return merged
+
+
+_TASK_FIELD_PATTERNS = {
+    "x_field": (r"(?:x\s*轴|横轴|横坐标|x_field|x[- _]?var|x)\s*(?:[:=：]|为|是)\s*`?\"?([^`\"'\n,;，；|]+)",
+                r"(?:自变量)\s*(?:[:=：]|为|是)\s*`?\"?([^`\"'\n,;，；|]+)"),
+    "y_field": (r"(?:y\s*轴|纵轴|纵坐标|y_field|y[- _]?var|y)\s*(?:[:=：]|为|是)\s*`?\"?([^`\"'\n,;，；|]+)",
+                r"(?:因变量|测量值|指标)\s*(?:[:=：]|为|是)\s*`?\"?([^`\"'\n,;，；|]+)"),
+    "group_field": (r"(?:分组变量|分组字段|分组|group_field|group[- _]?by|group|factor|color|hue|category)\s*(?:[:=：]|为|是)\s*`?\"?([^`\"'\n,;，；|]+)",),
+    "facet_field": (r"(?:分面变量|分面|面板|facet_field|panel[- _]?by|panel|facet)\s*(?:[:=：]|为|是)\s*`?\"?([^`\"'\n,;，；|]+)",),
+    "value_field": (r"(?:数值列|指标列|value_field|value|values|count)\s*(?:[:=：]|为|是)\s*`?\"?([^`\"'\n,;，；|]+)",),
+}
+
+
+def _match_available_column(text: str, available: list[str]) -> str | None:
+    normal = re.sub(r"\s*[（(][^)）]*[)）]\s*$", "", str(text)).strip().strip("`\"'").casefold()
+    normal = re.sub(r"\s+", " ", normal)
+    if not normal or not available:
+        return None
+    if normal in available:
+        return normal
+    hits = [col for col in available if len(col) >= 2 and re.search(
+        r"(?<![a-z0-9_])" + re.escape(col) + r"(?![a-z0-9_])", normal)]
+    if not hits:
+        return None
+    return max(hits, key=lambda col: (len(col), col))
+
+
+def _task_field_mapping(task_text: str, available: list[str]) -> dict:
+    out = {}
+    if not task_text:
+        return out
+    for role, patterns in _TASK_FIELD_PATTERNS.items():
+        for pattern in patterns:
+            for match in re.finditer(pattern, task_text, flags=re.IGNORECASE):
+                candidate = match.group(1).strip()
+                col = _match_available_column(candidate, available)
+                if col:
+                    out[role] = col
+                    break
+            if role in out:
+                break
+    return out
+
+
+def _resolved_fields(case: dict, task_text: str, data: Path) -> dict:
     available = _normalised_column_names(data)
+    fields = _case_field_mapping(case)
+    fields.update(_task_field_mapping(task_text, available))
+    return fields
+
+
+def _missing_requested_fields(case: dict, data: Path, task_text: str = "",
+                              fields: dict | None = None) -> list[dict]:
+    available = _normalised_column_names(data)
+    requested_fields = fields if fields is not None else _resolved_fields(case, task_text, data)
     missing = []
-    for key in ("value_field", "group_field", "x_field", "y_field"):
-        wanted = case.get(key)
+    for key, wanted in requested_fields.items():
         if not wanted:
             continue
         normal = re.sub(r"\s*[（(][^)）]*[)）]\s*$", "", str(wanted)).strip().casefold()
@@ -307,6 +545,51 @@ def _finalize_failure(outdir: Path, case_path: Path | None, case: dict, result: 
     return result
 
 
+def _read_task_file(task_path: Path | None) -> tuple[str, dict | None]:
+    """Read task.md when it really exists; unreadable/empty becomes a warning, not a crash."""
+    if task_path is None:
+        return "", None
+    path = Path(task_path)
+    if not path.exists():
+        return "", {"code": "task_not_found", "stage": "input", "path": str(path),
+                    "detail": "task file does not exist; continuing without task text"}
+    if not path.is_file():
+        return "", {"code": "task_unreadable", "stage": "input", "path": str(path),
+                    "detail": "task path is not a regular file; continuing without task text"}
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError as exc:  # permission denied or transient read failure
+        return "", {"code": "task_unreadable", "stage": "input", "path": str(path),
+                    "detail": f"task file could not be read: {exc}"}
+    if not text.strip():
+        return "", {"code": "task_empty", "stage": "input", "path": str(path),
+                    "detail": "task file is empty; continuing without task text"}
+    return text, None
+
+
+def _task_path_for_case(case_path: Path) -> Path | None:
+    """Auto-discover task.md for an explicit --case: sibling first, then input root."""
+    case_path = Path(case_path)
+    candidates = [case_path.parent / "task.md"]
+    if case_path.parent.name.lower() == "input":
+        candidates.append(case_path.parent.parent / "task.md")
+    root = Path(os.environ.get("FIGURE_DEFAULT_INPUT_ROOT", "/input"))
+    try:
+        if case_path.resolve().is_relative_to(root.resolve()):
+            candidates.extend([root / "task.md", root / "input" / "task.md"])
+    except (OSError, ValueError):
+        pass
+    seen = set()
+    for candidate in candidates:
+        key = str(candidate)
+        if key in seen:
+            continue
+        seen.add(key)
+        if candidate.is_file():
+            return candidate
+    return None
+
+
 def run(case_path: Path | None, task_path: Path | None, data_path: str | None, outdir: Path) -> dict:
     outdir.mkdir(parents=True, exist_ok=True)
     workdir = outdir / "work"
@@ -320,8 +603,9 @@ def run(case_path: Path | None, task_path: Path | None, data_path: str | None, o
                 old.unlink()
     started = time.time()
     case = read_json(case_path) if case_path and Path(case_path).exists() else {}
-    task_text = Path(task_path).read_text(encoding="utf-8", errors="replace") if task_path and Path(
-        task_path).exists() else ""
+    task_text, task_warning = _read_task_file(task_path)
+    task_warnings = [task_warning] if task_warning else []
+    task_file = Path(task_path) if task_path and task_text and Path(task_path).is_file() else None
     case_id = str(case.get("case_id") or (data_path and Path(data_path).stem) or "case")
     data = _pick_data(case, data_path, Path(case_path).parent if case_path else None)
     anomalies: list[dict] = []
@@ -344,7 +628,8 @@ def run(case_path: Path | None, task_path: Path | None, data_path: str | None, o
                                  sources, uncertainty=[{"code": invalid["code"], "detail": invalid.get("detail")}])
         return _finalize_failure(outdir, case_path, case, result)
 
-    missing_fields = _missing_requested_fields(case, Path(data))
+    resolved_fields = _resolved_fields(case, task_text, Path(data))
+    missing_fields = _missing_requested_fields(case, Path(data), task_text, resolved_fields)
     if missing_fields:
         result = _failure_result(case, case_id, "input", "requested_field_missing",
                                  {"missing": missing_fields},
@@ -357,24 +642,35 @@ def run(case_path: Path | None, task_path: Path | None, data_path: str | None, o
     spec_path = workdir / "figure_spec.json"
     cmd = [sys.executable, str(HERE / "figure_spec.py"), "--data", str(data), "--case-id", case_id,
            "--out", str(spec_path)]
-    if task_path and Path(task_path).exists():
-        cmd += ["--task", str(task_path)]
+    if task_file is not None:
+        cmd += ["--task", str(task_file)]
     if profile:
         cmd += ["--profile", str(profile)]
     if flags["part_of_whole"]:
         cmd += ["--part-of-whole"]
-    if case.get("value_field"):
-        cmd += ["--value-field", str(case["value_field"])]
-    if case.get("group_field"):
-        cmd += ["--group-field", str(case["group_field"])]
-    if case.get("x_field"):
-        cmd += ["--x-field", str(case["x_field"])]
-    if case.get("y_field"):
-        cmd += ["--y-field", str(case["y_field"])]
+    value_arg = resolved_fields.get("value_field") or resolved_fields.get("y_field")
+    if value_arg:
+        cmd += ["--value-field", str(value_arg)]
+    if resolved_fields.get("group_field"):
+        cmd += ["--group-field", str(resolved_fields["group_field"])]
+    if resolved_fields.get("x_field"):
+        cmd += ["--x-field", str(resolved_fields["x_field"])]
+    y_arg = resolved_fields.get("y_field") or resolved_fields.get("value_field")
+    if y_arg:
+        cmd += ["--y-field", str(y_arg)]
+    if resolved_fields.get("facet_field"):
+        cmd += ["--facet-field", str(resolved_fields["facet_field"])]
     proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
     if proc.returncode != 0:
+        spec_error = read_json(spec_path) if spec_path.exists() else {}
+        if isinstance(spec_error, dict) and spec_error.get("ok") is False:
+            detail = spec_error
+        else:
+            detail = (proc.stderr or proc.stdout)[-600:]
         result = _failure_result(case, case_id, "spec", "spec_failed",
-                                 (proc.stderr or proc.stdout)[-600:], sources, uncertainty=[])
+                                 detail, sources, uncertainty=[])
+        if task_warnings:
+            result["warnings"] = task_warnings
         return _finalize_failure(outdir, case_path, case, result)
 
     spec = read_json(spec_path)
@@ -517,6 +813,17 @@ def run(case_path: Path | None, task_path: Path | None, data_path: str | None, o
         "anomalies": anomalies,
         "uncertainty": uncertainty,
         "sources": sources,
+        "resolved_fields": {
+            "x": resolved_fields.get("x_field"),
+            "y": resolved_fields.get("y_field") or resolved_fields.get("value_field"),
+            "value": resolved_fields.get("value_field"),
+            "group": resolved_fields.get("group_field"),
+            "facet": resolved_fields.get("facet_field"),
+        },
+        "unused_columns": spec.get("unused_columns") or [
+            item["key"] for item in spec.get("data_dictionary", []) if item.get("role") is None
+        ],
+        "warnings": task_warnings,
         "change_records": _change_records(spec),
         "elapsed_seconds": round(time.time() - started, 2),
         "budget": {"wall_seconds": round(time.time() - started, 2), "model_requests": 0,
@@ -918,22 +1225,56 @@ def _notes(case_id: str, spec: dict, qc: dict, mapping: dict | None = None,
     return "\n".join(lines)
 
 
+def _default_input_paths(root: Path | None = None) -> tuple[Path | None, Path | None]:
+    """Resolve the fixed runtime case/task paths, including one nested input folder."""
+    root = Path(root) if root is not None else Path(os.environ.get("FIGURE_DEFAULT_INPUT_ROOT", "/input"))
+    case_path = None
+    for candidate in (root / "case.json", root / "input" / "case.json"):
+        if candidate.is_file():
+            case_path = candidate
+            break
+    task_path = None
+    task_candidates = []
+    if case_path is not None:
+        task_candidates.append(case_path.parent / "task.md")
+    task_candidates.extend([root / "task.md", root / "input" / "task.md"])
+    for candidate in task_candidates:
+        if candidate.is_file():
+            task_path = candidate
+            break
+    return case_path, task_path
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="one case, start to finish")
-    ap.add_argument("--case", default=None, help="case.json")
-    ap.add_argument("--task", default=None, help="task.md")
+    ap.add_argument("--case", default=None, help="case.json (default: /input/case.json when present)")
+    ap.add_argument("--task", default=None, help="task.md (default: /input/task.md when present)")
     ap.add_argument("--data", default=None, help="data file (overrides case.json)")
-    ap.add_argument("--outdir", required=True)
+    ap.add_argument("--outdir", default=None, help="output directory (default: /app/output)")
     ap.add_argument("--strict-exit", action="store_true",
-                    help="return 1 when status is not ok (CI use); the platform path returns 0")
+                    help="return 1 when status is not ok (CI use); the default path returns 0")
     args = ap.parse_args(argv)
-    result = run(Path(args.case) if args.case else None, Path(args.task) if args.task else None,
-                 args.data, Path(args.outdir))
+    default_case, default_task = _default_input_paths()
+    if args.case:
+        case_path = Path(args.case)
+        if args.task:
+            task_path = Path(args.task)
+        else:
+            task_path = _task_path_for_case(case_path)
+            if task_path is None and default_case is not None \
+                    and Path(default_case).resolve() == case_path.resolve():
+                task_path = default_task
+    else:
+        case_path = default_case
+        task_path = Path(args.task) if args.task else default_task
+    outdir = Path(args.outdir) if args.outdir else Path(
+        os.environ.get("FIGURE_DEFAULT_OUTPUT_DIR", "/app/output"))
+    result = run(case_path, task_path, args.data, outdir)
     print(json.dumps({"ok": result["status"] == "ok", "status": result["status"],
                       "figure": result.get("figure"), "checks": result.get("checks"),
                       "anomalies": len(result.get("anomalies", []))}, ensure_ascii=False))
-    # The platform reads result.json, so a non-zero code there only risks losing a
-    # scoreable run. Keep 0 by default; CI can ask for the strict convention.
+    # The caller reads result.json, so a non-zero code there only risks losing a
+    # valid run. Keep 0 by default; CI can ask for the strict convention.
     if not args.strict_exit:
         return 0
     return 0 if result["status"] == "ok" else 1

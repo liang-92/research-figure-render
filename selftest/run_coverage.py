@@ -25,7 +25,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = ROOT / "selftest" / "fixtures" / "coverage_fixtures.json"
-OUT_DIR = Path(tempfile.mkdtemp(prefix="bohrium-a-coverage-"))
+OUT_DIR = Path(tempfile.mkdtemp(prefix="figure-coverage-"))
 MATRIX_JSON = ROOT / "selftest" / "coverage_matrix.json"
 MATRIX_MD = OUT_DIR / "COVERAGE.md"
 

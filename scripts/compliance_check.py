@@ -1,7 +1,7 @@
 """Six-way packaging audit: file count, size, binary, symlink, credentials, frontmatter.
 
 Run it on the package before every submission. Anything it flags is something the
-platform will reject, or something a reviewer will read as carelessness.
+package threshold failures, or wording that reads as carelessness.
 
     python scripts/compliance_check.py --root . --out compliance.json
 """

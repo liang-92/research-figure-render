@@ -1,13 +1,13 @@
 # LIMITS
 
-本包能做什么、明确不做什么、以及在什么条件下结论会不可靠。评审读这一页的时间可能比读 README 长，所以写实。
+本包能做什么、明确不做什么、以及在什么条件下结论会不可靠。读者读这一页的时间可能比读 README 长，所以写实。
 
 ## 能力边界
 
 | 能做 | 不能做 |
 | --- | --- |
 | 单表静态图件（分类、时间、相关、分布、矩阵）与单图型 `facet_wrap` 分面（按站点/批次等单因子自动分面） | 整页混合图型拼版（Figure 1a–1f 中不同图型混排的期刊整版排版） |
-| 均值/中位数 + SEM/IQR 的误差线；task 显式要求 SD 时为 mean ± SD | 置信带、核密度脊线、混合模型预测带 |
+| 均值/中位数 + SEM/IQR 的误差线；task 显式要求 SD 时为 mean ± SD | 置信带、核密度脊线、混合模型区间带 |
 | 与单一对照的 BH 校正两两检验、字母标注 | 双因素交互作用的方差分析与事后对比 |
 | 中文列名、GBK/UTF-8、xlsx、宽长表 | DICOM、FITS、HDF5、NetCDF 等专用科学格式 |
 | 300 dpi 位图 + 矢量双份导出 | 期刊投稿系统的在线校验（尺寸/字体合规的最终裁定在期刊侧） |
@@ -22,7 +22,9 @@
 6. **时间轴刻度交给 matplotlib 的 AutoDateLocator**，刻度数量上限 4。极密或极疏的时间点可能需要手工改 `export` 与刻度参数后重跑。
 7. **确定性验证只覆盖 PNG**。PDF 内含创建时间戳，跨进程字节不一定相同；要逐字节比对请用 PNG 或 SVG。
 8. **`compliance_check` 的二进制判定看前 4 KB** 是否含 NUL 字节。极小概率把含 NUL 的纯文本误判为二进制。
-9. **测试钩子只在显式环境变量下生效**：`FIGURE_FONT_DISABLE_CJK=1`（禁用 CJK 字体链）、`FIGURE_EXPORT_FAIL_FORMAT=svg|pdf|png`（受控导出失败）、`FIGURE_TEST_TRACE_MISMATCH=1`（触发阻断降级）；正常调用不设置这些变量。
+9. **显式轴与分组并存时的编码边界**。显式 x/y 或 task x/y 一旦给出即为绑定字段，`chart.group` 只作为颜色/系列，不再改写 x；数据只有两列数值且未声明 y 时会按数值/列序自动补出 x/y，若字段缺失、y 非数值或 x 与 y 相同则返回结构化 `axis_field_invalid` 失败。`task.md` 自动发现只认 case 同目录、case 所在 `input` 根目录与默认输入根下的文件；文件为空或不可读时继续但写入 warning，需显式提供非空 task 才能生效。
+10. **自动数据发现是启发式的**。`case.json` 未声明数据路径时，递归扫描 case 目录的 `.csv/.tsv/.txt/.xlsx`，跳过 `task.md`、字典、契约、报告类文件，优先 `data/measure/observation/raw` 命名并取数值列数与行数最多的表；目录里存在多张同等级数据表时可能选错主表，建议在 case 中显式声明 `dataset`/`data_path`/`inputs` 或用 `--data` 指定。字段别名覆盖 `x/y/group/facet/value` 及其常见同义键，但不解析任意自由文本字段描述。
+11. **测试钩子只在显式环境变量下生效**：`FIGURE_FONT_DISABLE_CJK=1`（禁用 CJK 字体链）、`FIGURE_EXPORT_FAIL_FORMAT=svg|pdf|png`（受控导出失败）、`FIGURE_TEST_TRACE_MISMATCH=1`（触发阻断降级）；正常调用不设置这些变量。
 
 ## 性能
 

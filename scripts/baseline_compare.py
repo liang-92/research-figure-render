@@ -337,7 +337,7 @@ def compare(cases_dir: Path, workdir: Path) -> dict:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="naive baseline vs skill path")
     ap.add_argument("--cases", default=str(HERE.parent / "selftest" / "cases"))
-    ap.add_argument("--workdir", default=str(Path(tempfile.mkdtemp(prefix="bohrium-a-baseline-")) / "work"),
+    ap.add_argument("--workdir", default=str(Path(tempfile.mkdtemp(prefix="figure-baseline-")) / "work"),
                     help="working directory for raw outputs; defaults outside the package")
     ap.add_argument("--out", default="gain_report.json")
     args = ap.parse_args(argv)

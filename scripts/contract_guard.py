@@ -1,6 +1,6 @@
-"""Validate result.json against the contract the platform handed down.
+"""Validate result.json against the caller-supplied output contract.
 
-The platform may describe the contract in several shapes. All of them are
+Callers may describe the contract in several shapes. All of them are
 normalised to one field list here, so the guard can be reused across cases and so
 a missing field fails loudly instead of scoring zero silently.
 
@@ -41,7 +41,7 @@ TYPE_MAP = {
 
 
 def normalise_contract(contract) -> list[dict]:
-    """Accept every shape the platform uses and return [{name,type,required}]."""
+    """Accept every supported contract shape and return [{name,type,required}]."""
     if contract is None:
         return []
     if isinstance(contract, dict) and "output_contract" in contract:

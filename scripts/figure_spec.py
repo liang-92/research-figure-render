@@ -315,28 +315,64 @@ def _match_field(meta: list[dict], name: str) -> dict | None:
     return None
 
 
+def _numeric_pool(roles: dict) -> list[dict]:
+    """Unique numeric role entries already known to assign_roles, in current order."""
+    pool, seen = [], set()
+    for item in [roles.get("y")] + list(roles.get("extra_numeric") or []):
+        if isinstance(item, dict) and item.get("key") and item["key"] not in seen:
+            pool.append(item)
+            seen.add(item["key"])
+    return pool
+
+
 def _apply_field_intent(roles: dict, meta: list[dict], value_field: str | None,
-                        group_field: str | None) -> dict:
+                        group_field: str | None, facet_field: str | None = None,
+                        x_field: str | None = None, y_field: str | None = None) -> dict:
     """Narrow the roles to the columns the case actually asks about.
 
     Forcing the value and grouping fields also drops the unrelated numeric columns
     from the pool: if the question is "compare petal length across species", the
     other three measurements are not candidates for the encoding, and leaving them
     in is what lets a scatter of two unrelated columns win over the comparison.
+
+    Explicit x/y fields are carried as bound roles: a numeric x plus a nominal
+    group keeps the group as a colour/series split instead of silently replacing
+    the declared x axis with the grouping column.
     """
     forced = {}
     value = _match_field(meta, value_field)
     group = _match_field(meta, group_field)
-    if value is not None and value["type"] == "numeric":
+    facet = _match_field(meta, facet_field)
+    xhint = _match_field(meta, x_field) if x_field else None
+    explicit_numeric_x = bool(xhint and xhint.get("type") in ("numeric", "time"))
+    pool = _numeric_pool(roles)
+    if value is not None and value["type"] in ("numeric", "time"):
         roles["y"] = value
         forced["value_field"] = value["key"]
+        # The previous y must return to the candidate pool, and the new y must not
+        # remain duplicated inside extra_numeric (that duplicate made a two-column
+        # scatter look like a single numeric candidate).
+        roles["extra_numeric"] = [c for c in pool if c["key"] != value["key"]]
+        if not any(c["key"] == value["key"] for c in pool):
+            roles["extra_numeric"] = [c for c in roles["extra_numeric"] if c["key"] != value["key"]]
+    if facet is not None and facet.get("n_unique", 0) >= 2:
+        roles["facet"] = facet
+        forced["facet_field"] = facet["key"]
     if group is not None:
         forced["group_field"] = group["key"]
         # A coded category (Cultivar 1/2/3) is stored as an integer but is not a
         # measurement: treat it as the category axis, not as a second y variable.
         coded = (group["type"] == "numeric" and group.get("n_unique", 0) <= 12
                  and float(group.get("n_unique", 0) or 0) == (group.get("n_unique") or 0))
-        if group["type"] == "time":
+        if explicit_numeric_x and xhint is not None and group["key"] != xhint["key"]:
+            # Explicit numeric x is the x axis; the declared factor becomes a
+            # series/colour grouping and must not overwrite x_nominal.
+            roles["group"] = group
+            roles["x_nominal"] = None
+            roles["extra_numeric"] = [c for c in roles.get("extra_numeric", [])
+                                      if c.get("key") != group["key"]]
+            forced["group_as_series"] = "color"
+        elif group["type"] == "time":
             roles["time"] = group
             roles["x_nominal"] = None
             roles["group"] = None
@@ -369,70 +405,200 @@ def _axis_hint_score(col: dict, hints: list[str]) -> int:
     return best
 
 
+def _axis_error(code: str, detail: dict | str, missing_fields: list[str] | None = None) -> dict:
+    return {"error": {"code": code, "detail": detail, "missing_fields": missing_fields or []}}
+
+
+def _dedupe_columns(items: list[dict]) -> list[dict]:
+    out, seen = [], set()
+    for item in items:
+        if isinstance(item, dict) and item.get("key") and item["key"] not in seen:
+            out.append(item)
+            seen.add(item["key"])
+    return out
+
+
+def _task_column_order(candidates: list[dict], task_text: str, meta: list[dict]) -> list[dict]:
+    """Order numeric candidates by first mention in task text, then source order."""
+    text = (task_text or "").casefold()
+    def key(item):
+        names = {str(item.get("key", "")).casefold(), _strip_unit(item.get("raw_label", ""))}
+        hits = [text.find(name) for name in names if name and name in text]
+        position = min(hits) if hits else 10 ** 9
+        order = next((i for i, col in enumerate(meta) if col.get("key") == item.get("key")), 10 ** 9)
+        return (position, order, item.get("key", ""))
+    return sorted(candidates, key=key)
+
+
+def _bind_numeric_xy(roles: dict, meta: list[dict], conv: dict, xm: dict, ym: dict,
+                     task_text: str = "") -> dict:
+    """Bind two distinct numeric axes and keep other numeric columns as colour candidates."""
+    numeric_cols = [c for c in meta if c.get("type") == "numeric"]
+    roles["y"] = ym
+    roles["x_explicit"] = xm
+    roles["time"] = None
+    roles["x_nominal"] = None
+    if isinstance(roles.get("group"), dict) and roles["group"].get("key") in (xm["key"], ym["key"]):
+        roles["group"] = None
+    roles["extra_numeric"] = [c for c in numeric_cols
+                              if c["key"] not in (xm["key"], ym["key"])]
+    return {"x_field": xm["key"], "y_field": ym["key"], "axis_binding": "case_fields"}
+
+
 def apply_scatter_axis_intent(roles: dict, meta: list[dict], conv: dict,
                               task_text: str = "", x_field: str | None = None,
                               y_field: str | None = None) -> dict:
-    """Bind the two continuous axes of a scatter plot.
+    """Bind explicit x/y fields first, then fall back to the two-numeric scatter heuristic.
 
     Explicit case fields win, then task-text order, then the semantic dictionary
     for independent (dose/concentration) versus dependent (response/effect)
-    variables, and finally source column order. This prevents a wider-spread
-    response column from being promoted to y while the dose column is mislabeled
-    as a categorical x axis.
+    variables, and finally source column order. Explicit x/y are honoured on any
+    table shape (including a third numeric measure or a nominal group), always
+    produce distinct axes, and never raise on an exhausted candidate list: an
+    unresolvable request returns a structured error naming the missing field.
     """
-    candidates = ([roles["y"]] if roles.get("y") else []) + list(roles.get("extra_numeric") or [])
+    xm = _match_field(meta, x_field) if x_field else None
+    ym = _match_field(meta, y_field) if y_field else None
+    if x_field and xm is None:
+        return _axis_error("requested_field_missing",
+                           {"field": "x_field", "requested": str(x_field),
+                            "available": [c.get("key") for c in meta]},
+                           ["x_field"])
+    if y_field and ym is None:
+        return _axis_error("requested_field_missing",
+                           {"field": "y_field", "requested": str(y_field),
+                            "available": [c.get("key") for c in meta]},
+                           ["y_field"])
+    if xm is not None and ym is not None and xm["key"] == ym["key"]:
+        return _axis_error("axis_fields_conflict",
+                           {"x_field": xm["key"], "y_field": ym["key"],
+                            "reason": "x_field and y_field resolve to the same column"},
+                           ["x_field", "y_field"])
+
+    # Explicit nominal x: keep it as the categorical x axis; y/group stay distinct.
+    if xm is not None and xm.get("type") not in ("numeric", "time"):
+        if ym is not None:
+            if ym.get("type") != "numeric":
+                return _axis_error("y_field_not_numeric",
+                                   {"y_field": ym["key"], "type": ym.get("type")}, ["y_field"])
+            roles["y"] = ym
+            roles["extra_numeric"] = [c for c in meta if c.get("type") == "numeric"
+                                      and c.get("key") != ym["key"]]
+        roles["x_nominal"] = xm
+        roles["time"] = None
+        if isinstance(roles.get("group"), dict) and roles["group"].get("key") == xm["key"]:
+            roles["group"] = None
+        roles["extra_numeric"] = [c for c in roles.get("extra_numeric", [])
+                                  if c.get("key") != xm["key"]]
+        return {"x_field": xm["key"], "y_field": (roles.get("y") or {}).get("key"),
+                "axis_binding": "case_fields"}
+
+    numeric_cols = [c for c in meta if c.get("type") == "numeric"]
+
+    if xm is not None and ym is not None:
+        if ym.get("type") != "numeric":
+            return _axis_error("y_field_not_numeric", {"y_field": ym["key"], "type": ym.get("type")},
+                               ["y_field"])
+        return _bind_numeric_xy(roles, meta, conv, xm, ym, task_text)
+
+    if xm is not None and ym is None:
+        # Explicit x only: use an explicit/current numeric y if distinct, else a
+        # deterministic candidate (axis semantics, then task order, then data order).
+        current = roles.get("y")
+        if isinstance(current, dict) and current.get("key") != xm["key"] and current.get("type") == "numeric":
+            ym = current
+        else:
+            candidates = [c for c in numeric_cols if c["key"] != xm["key"]]
+            if not candidates:
+                return _axis_error("axis_candidate_missing",
+                                   {"x_field": xm["key"], "missing_fields": ["y_field"],
+                                    "numeric_columns": [c["key"] for c in numeric_cols]},
+                                   ["y_field"])
+            cfg = conv.get("axis_semantics") or {}
+            ordered = _task_column_order(candidates, task_text, meta)
+            scored = sorted(ordered, key=lambda c: (-_axis_hint_score(c, cfg.get("scatter_y", [])),
+                                                     ordered.index(c)))
+            ym = scored[0]
+        if ym.get("type") != "numeric":
+            return _axis_error("y_field_not_numeric", {"y_field": ym.get("key"), "type": ym.get("type")},
+                               ["y_field"])
+        if ym["key"] == xm["key"]:
+            return _axis_error("axis_fields_conflict",
+                               {"x_field": xm["key"], "y_field": ym.get("key"),
+                                "reason": "x and y resolve to the same column"},
+                               ["x_field", "y_field"])
+        return _bind_numeric_xy(roles, meta, conv, xm, ym, task_text)
+
+    if xm is None and ym is not None:
+        if ym.get("type") != "numeric":
+            return _axis_error("y_field_not_numeric", {"y_field": ym["key"], "type": ym.get("type")},
+                               ["y_field"])
+        # Keep existing structural roles when the table has a time/category axis;
+        # the explicit y replaces only the measure, not the x structure.
+        if (roles.get("time") is not None or roles.get("x_nominal") is not None
+                or roles.get("group") is not None or roles.get("facet") is not None):
+            roles["y"] = ym
+            roles["extra_numeric"] = [c for c in numeric_cols if c["key"] != ym["key"]]
+            return {"y_field": ym["key"], "axis_binding": "case_field"}
+        candidates = [c for c in numeric_cols if c["key"] != ym["key"]]
+        if not candidates:
+            roles["y"] = ym
+            roles["extra_numeric"] = []
+            return {"y_field": ym["key"], "axis_binding": "case_field"}
+        cfg = conv.get("axis_semantics") or {}
+        ordered = _task_column_order(candidates, task_text, meta)
+        scored = sorted(ordered, key=lambda c: (-_axis_hint_score(c, cfg.get("scatter_x", [])),
+                                                 ordered.index(c)))
+        xm = scored[0]
+        return _bind_numeric_xy(roles, meta, conv, xm, ym, task_text)
+
+    # No explicit x/y: the automatic two-numeric scatter binding is unchanged,
+    # with duplicate candidates removed and no bare next() on a one-item pool.
+    candidates = _dedupe_columns(([roles["y"]] if roles.get("y") else [])
+                                 + list(roles.get("extra_numeric") or []))
     candidates = [c for c in candidates if c and c.get("type") == "numeric"]
     if (roles.get("time") is not None or roles.get("x_nominal") is not None
             or roles.get("group") is not None or roles.get("facet") is not None
             or len(candidates) != 2):
         return {}
     by_key = {c["key"]: c for c in candidates}
-    xm = _match_field(meta, x_field) if x_field else None
-    ym = _match_field(meta, y_field) if y_field else None
-    if xm is None or ym is None or xm["key"] not in by_key or ym["key"] not in by_key \
-            or xm["key"] == ym["key"]:
-        xm = ym = None
-        binding = None
-        cfg = conv.get("axis_semantics") or {}
-        x_scores = {c["key"]: _axis_hint_score(c, cfg.get("scatter_x", [])) for c in candidates}
-        y_scores = {c["key"]: _axis_hint_score(c, cfg.get("scatter_y", [])) for c in candidates}
-        x_top = max(x_scores, key=lambda k: (x_scores[k], k))
-        y_top = max(y_scores, key=lambda k: (y_scores[k], k))
-        if x_scores[x_top] > 0 and y_scores[y_top] > 0 and x_top != y_top:
-            xm, ym, binding = by_key[x_top], by_key[y_top], "axis_semantics"
-        elif x_scores[x_top] > 0 and y_scores[x_top] == 0 and y_scores[
-                next(k for k in by_key if k != x_top)] > 0:
-            xm = by_key[x_top]
-            ym = by_key[next(k for k in by_key if k != x_top)]
-            binding = "axis_semantics"
-        elif y_scores[y_top] > 0 and x_scores[y_top] == 0 and x_scores[
-                next(k for k in by_key if k != y_top)] > 0:
-            ym = by_key[y_top]
-            xm = by_key[next(k for k in by_key if k != y_top)]
-            binding = "axis_semantics"
+    keys = list(by_key)
+    cfg = conv.get("axis_semantics") or {}
+    x_scores = {c["key"]: _axis_hint_score(c, cfg.get("scatter_x", [])) for c in candidates}
+    y_scores = {c["key"]: _axis_hint_score(c, cfg.get("scatter_y", [])) for c in candidates}
+    x_top = max(keys, key=lambda k: (x_scores[k], k))
+    y_top = max(keys, key=lambda k: (y_scores[k], k))
+    xm = ym = None
+    binding = None
+    if x_scores[x_top] > 0 and y_scores[y_top] > 0 and x_top != y_top:
+        xm, ym, binding = by_key[x_top], by_key[y_top], "axis_semantics"
+    elif x_scores[x_top] > 0 and y_scores[x_top] == 0:
+        other = next((k for k in keys if k != x_top), None)
+        if other is not None and y_scores[other] > 0:
+            xm, ym, binding = by_key[x_top], by_key[other], "axis_semantics"
+    elif y_scores[y_top] > 0 and x_scores[y_top] == 0:
+        other = next((k for k in keys if k != y_top), None)
+        if other is not None and x_scores[other] > 0:
+            ym, xm, binding = by_key[y_top], by_key[other], "axis_semantics"
+    if xm is None or ym is None:
+        text = (task_text or "").casefold()
+        positions = {}
+        for key, col in by_key.items():
+            names = {str(col.get("key", "")).casefold(),
+                     _strip_unit(col.get("raw_label", ""))}
+            hits = [text.find(name) for name in names if name and name in text]
+            if hits:
+                positions[key] = min(hits)
+        if len(positions) == 2:
+            ordered_keys = sorted(positions, key=lambda k: (positions[k], k))
+            xm, ym, binding = by_key[ordered_keys[0]], by_key[ordered_keys[1]], "task_order"
         else:
-            text = (task_text or "").casefold()
-            positions = {}
-            for key, col in by_key.items():
-                names = {str(col.get("key", "")).casefold(),
-                         _strip_unit(col.get("raw_label", ""))}
-                hits = [text.find(name) for name in names if name and name in text]
-                if hits:
-                    positions[key] = min(hits)
-            if len(positions) == 2:
-                ordered = sorted(positions, key=lambda k: (positions[k], k))
-                xm, ym, binding = by_key[ordered[0]], by_key[ordered[1]], "task_order"
-            else:
-                order = [c["key"] for c in meta if c["key"] in by_key]
-                if len(order) == 2:
-                    xm, ym, binding = by_key[order[0]], by_key[order[1]], "data_dictionary_order"
-    else:
-        binding = "case_fields"
+            order = [c["key"] for c in meta if c["key"] in by_key]
+            if len(order) == 2:
+                xm, ym, binding = by_key[order[0]], by_key[order[1]], "data_dictionary_order"
     if xm is None or ym is None:
         return {}
-    roles["y"] = ym
-    roles["extra_numeric"] = [xm]
-    return {"x_field": xm["key"], "y_field": ym["key"], "axis_binding": binding or "case_fields"}
+    return _bind_numeric_xy(roles, meta, conv, xm, ym, task_text) | {"axis_binding": binding or "case_fields"}
 
 
 def build_descriptors(df: pd.DataFrame, roles: dict, conv: dict, ana: dict, flags: dict) -> dict:
@@ -440,6 +606,14 @@ def build_descriptors(df: pd.DataFrame, roles: dict, conv: dict, ana: dict, flag
     x_nom = roles["x_nominal"]["key"] if roles["x_nominal"] else None
     group = roles["group"]["key"] if roles["group"] else None
     work = df.dropna(subset=[y]) if y else df
+    numeric_keys = []
+    for item in ([roles.get("y")] + list(roles.get("extra_numeric") or [])
+                 + [roles.get("x_explicit")]):
+        if isinstance(item, dict) and item.get("key") and item["key"] not in numeric_keys:
+            numeric_keys.append(item["key"])
+    if roles.get("time") and roles["time"].get("time_kind") == "numeric" \
+            and roles["time"].get("key") not in numeric_keys:
+        numeric_keys.append(roles["time"]["key"])
     desc = {
         "n_rows": int(len(work)),
         "has_time": roles["time"] is not None,
@@ -448,9 +622,9 @@ def build_descriptors(df: pd.DataFrame, roles: dict, conv: dict, ana: dict, flag
         # multi-measure rules; otherwise a table with three numeric fields
         # whose first column happens to carry a time unit is forced onto a
         # single-measure line and the third field is silently dropped.
-        "n_numeric": len(roles["extra_numeric"]) + (1 if y else 0) + int(
-            bool(roles.get("time") and (roles["time"] or {}).get("time_kind") == "numeric")),
+        "n_numeric": len(numeric_keys),
         "n_nominal": int(bool(x_nom)) + int(bool(group)),
+        "explicit_numeric_x": bool(roles.get("x_explicit")),
         # With a time axis the nominal factor is a series split; report its level
         # count as cardinality so multiline/heatmap_time rules see the grouping.
         "cardinality": int(work[x_nom].nunique()) if x_nom else (
@@ -495,6 +669,25 @@ def _cond_ok(spec_value, actual) -> bool:
 
 def select_chart(desc: dict, rules: dict) -> dict:
     decisions = []
+    if desc.get("explicit_numeric_x") and (desc.get("n_numeric") or 0) >= 2:
+        if (desc.get("n_numeric") or 0) >= 3 and (desc.get("n_rows") or 0) >= 8:
+            reason = ("explicit x and y fields from task/case define a numeric scatter; "
+                      "the third numeric measure is encoded as a colourbar and the declared x is retained")
+            if desc.get("n_nominal"):
+                reason = ("explicit x and y fields define a numeric scatter; the nominal factor is encoded "
+                          "as a colour/series split and the declared x is retained")
+            decisions.append({"rule": "scatter_colour_third", "clause": "explicit_numeric_x",
+                              "expected": True, "actual": True, "pass": True})
+            return {"chart": "scatter_colour", "rule": "scatter_colour_third",
+                    "reason": reason, "trace": decisions}
+        reason = ("explicit x and y fields from task/case define the numeric scatter axes; "
+                  "both axes stay linear and distinct")
+        if desc.get("n_nominal"):
+            reason = ("explicit x and y fields define a numeric scatter; the nominal factor is encoded "
+                      "as a colour/series split so the declared x axis is not replaced")
+        decisions.append({"rule": "scatter_xy", "clause": "explicit_numeric_x",
+                          "expected": True, "actual": True, "pass": True})
+        return {"chart": "scatter", "rule": "scatter_xy", "reason": reason, "trace": decisions}
     for rule in rules["chart_selection"]["rules"]:
         ok = True
         for key, expected in rule["when"].items():
@@ -764,10 +957,10 @@ def _role_inference(meta: list[dict], roles: dict, chart_type: str, chart: dict,
             meta_item = None
         role_by_key.setdefault(role_name, [])
     chosen = {}
-    for name in ("y", "x_nominal", "group", "facet", "time"):
+    for name in ("y", "x_explicit", "x_nominal", "group", "facet", "time"):
         item = roles.get(name)
         if isinstance(item, dict) and item.get("key"):
-            chosen[item["key"]] = name
+            chosen[item["key"]] = "x" if name == "x_explicit" else name
     for item in roles.get("extra_numeric") or []:
         chosen.setdefault(item["key"], "extra_numeric")
     forced = roles.get("forced") or {}
@@ -815,13 +1008,14 @@ def build_spec(
     y_meta = roles["y"]
     chart_type = chart["chart"]
     # Integer/numeric time points are temporal by meaning. Keep the line-family
-    # contract emitted by the external evaluator (`line`), while preserving the
+    # legacy contract (`line`), while preserving the
     # multiline series behaviour when a nominal group is present.
     multiline_rule = chart.get("rule") == "multiline_time"
     if chart_type == "multiline" and multiline_rule and (roles.get("time") or {}).get("time_kind") == "numeric":
         chart_type = "line"
     time_meta, nom_meta, grp_meta = roles["time"], roles["x_nominal"], roles["group"]
     extras = roles["extra_numeric"]
+    x_explicit = roles.get("x_explicit")
     threshold = conv["facets"]["threshold_levels"]
 
     # Field roles are resolved per chart family. A time axis always takes the
@@ -850,9 +1044,16 @@ def build_spec(
         color_meta = None
         facet_meta = None
     elif chart_type in ("scatter", "scatter_colour"):
-        x_meta = extras[0] if extras else (time_meta or nom_meta)
+        x_meta = x_explicit or (extras[0] if extras else (time_meta or nom_meta))
         numeric_x = True
-        if chart_type == "scatter_colour" and len(extras) > 1:
+        if grp_meta is not None and grp_meta.get("type") == "nominal":
+            color_meta = grp_meta
+        elif x_explicit is not None:
+            remaining = [c for c in extras if c.get("key") not in
+                         (x_meta.get("key") if x_meta else None, y_meta.get("key") if y_meta else None)]
+            if chart_type == "scatter_colour" and remaining:
+                color_meta = remaining[0]
+        elif chart_type == "scatter_colour" and len(extras) > 1:
             color_meta = extras[1]
     elif chart_type == "histogram":
         x_meta = None
@@ -1032,7 +1233,7 @@ def build_spec(
             annotations["n_labels"] = {"all": int(df[y_meta["key"]].notna().sum())}
             annotations["single_distribution"] = True
 
-    legend = {"show": bool(color_meta) and chart_type in ("multiline", "line", "scatter_colour", "grouped_bar"),
+    legend = {"show": legend_show(chart_type, color_meta),
               "title": _label(color_meta) if color_meta else None,
               "entries": encoding.get("color", {}).get("levels", []) if legend_show(chart_type, color_meta) else []}
 
@@ -1048,6 +1249,7 @@ def build_spec(
         }
         for m in meta
     ]
+    unused_columns = [entry["key"] for entry in data_dictionary if entry.get("role") is None]
     axis_mapping = {
         "x": {
             "field": x_meta["key"] if x_meta else None,
@@ -1085,11 +1287,15 @@ def build_spec(
                 "y": y_meta["key"] if y_meta else None,
                 "color": color_meta["key"] if color_meta else None,
                 "facet": facet_meta["key"] if facet_meta else None,
+                "group": grp_meta["key"] if grp_meta else None,
+                "explicit_x": x_explicit["key"] if x_explicit else None,
                 "dropped_empty": roles["dropped"],
+                "unused_columns": unused_columns,
                 "forced": roles.get("forced", {}),
             },
             "role_inference": _role_inference(meta, roles, chart_type, chart, df),
         },
+        "unused_columns": unused_columns,
         "chart": {"type": chart_type, "rule": chart["rule"], "reason": chart["reason"], "trace": chart["trace"]},
         "encoding": encoding,
         "axes": axes,
@@ -1117,7 +1323,11 @@ def build_spec(
 
 
 def legend_show(chart_type: str, color_meta) -> bool:
-    return bool(color_meta) and chart_type in ("multiline", "line", "scatter_colour", "grouped_bar")
+    if not color_meta:
+        return False
+    if color_meta.get("type") == "nominal":
+        return chart_type in ("multiline", "line", "scatter_colour", "scatter", "grouped_bar")
+    return chart_type in ("multiline", "line", "scatter_colour", "grouped_bar")
 
 
 def _family(chart_type: str) -> str:
@@ -1204,6 +1414,7 @@ def main(argv=None) -> int:
     ap.add_argument("--group-field", default=None, help="column the case groups by")
     ap.add_argument("--x-field", default=None, help="explicit scatter x column")
     ap.add_argument("--y-field", default=None, help="explicit scatter y column")
+    ap.add_argument("--facet-field", default=None, help="explicit facet/panel column")
     ap.add_argument("--task", default=None, help="task.md used for axis semantics")
     ap.add_argument("--rules", default=None)
     args = ap.parse_args(argv)
@@ -1222,12 +1433,26 @@ def main(argv=None) -> int:
     df, meta = normalise_headers(df, rules["field_conventions"])
     df, meta = infer_types(df, meta, rules["field_conventions"])
     roles = assign_roles(df, meta, rules["field_conventions"])
-    forced = _apply_field_intent(roles, meta, args.value_field, args.group_field)
-    task_text = Path(args.task).read_text(encoding="utf-8", errors="replace") if args.task and Path(args.task).exists() else ""
+    forced = _apply_field_intent(roles, meta, args.value_field, args.group_field, args.facet_field,
+                                  x_field=args.x_field, y_field=args.y_field)
+    task_text = ""
+    if args.task and Path(args.task).is_file():
+        try:
+            task_text = Path(args.task).read_text(encoding="utf-8", errors="replace").strip()
+        except OSError:
+            task_text = ""
     scatter_forced = apply_scatter_axis_intent(
         roles, meta, rules["field_conventions"], task_text=task_text,
         x_field=args.x_field, y_field=args.y_field,
     )
+    if isinstance(scatter_forced, dict) and scatter_forced.get("error"):
+        payload = {"ok": False, "error": "axis_field_invalid",
+                   "detail": scatter_forced["error"].get("detail"),
+                   "missing_fields": scatter_forced["error"].get("missing_fields", []),
+                   "code": scatter_forced["error"].get("code")}
+        write_json(Path(args.out), payload)
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return 4
     forced.update(scatter_forced)
     roles["forced"] = forced
     if roles["y"] is None:

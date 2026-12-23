@@ -89,7 +89,9 @@ def run(spec_path: Path, data_path: Path, figure_path: Path | None = None, rules
     forced = (spec["structure"].get("roles") or {}).get("forced") or {}
     if forced:
         from figure_spec import _apply_field_intent  # noqa: E402
-        _apply_field_intent(roles, meta, forced.get("value_field"), forced.get("group_field"))
+        _apply_field_intent(roles, meta, forced.get("value_field"), forced.get("group_field"),
+                            forced.get("facet_field"), x_field=forced.get("x_field"),
+                            y_field=forced.get("y_field"))
     apply_scatter_axis_intent(roles, meta, rules["field_conventions"],
                               x_field=forced.get("x_field"), y_field=forced.get("y_field"))
     desc = build_descriptors(raw, roles, rules["field_conventions"], ana,
@@ -477,13 +479,26 @@ def run(spec_path: Path, data_path: Path, figure_path: Path | None = None, rules
     if determinism and figure_path is not None:
         digests = []
         with tempfile.TemporaryDirectory() as tmp:
+            # Both fresh renders run in this already-initialised interpreter: the
+            # matplotlib/font configuration is loaded once, while each render still
+            # draws and exports a brand-new figure into its own temporary directory.
+            import contextlib
+            import io
+
+            import render_figure
+
             for i in range(2):
                 target = Path(tmp) / f"run{i}"
-                cmd = [sys.executable, str(Path(__file__).parent / "render_figure.py"), "--spec", str(spec_path),
-                       "--data", str(data_path), "--outdir", str(target)]
-                proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
-                if proc.returncode != 0:
-                    digests.append(f"error:{proc.returncode}")
+                target.mkdir(parents=True, exist_ok=True)
+                try:
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        rc = render_figure.main(["--spec", str(spec_path), "--data", str(data_path),
+                                                 "--outdir", str(target)])
+                except Exception as exc:  # noqa: BLE001 - report a failed rerun as a digest marker
+                    digests.append(f"error:{type(exc).__name__}")
+                    continue
+                if rc != 0:
+                    digests.append(f"error:{rc}")
                     continue
                 produced = sorted(target.glob("*.png"))
                 if produced:

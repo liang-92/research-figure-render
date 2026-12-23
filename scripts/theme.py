@@ -57,8 +57,15 @@ def mm_to_inch(mm: float) -> float:
     return round(float(mm) / 25.4, 4)
 
 
+_FAMILY_CACHE: set[str] | None = None
+_FONT_CACHE: dict[str, dict] = {}
+
+
 def _available_families() -> set[str]:
-    return {f.name for f in font_manager.fontManager.ttflist}
+    global _FAMILY_CACHE
+    if _FAMILY_CACHE is None:
+        _FAMILY_CACHE = {f.name for f in font_manager.fontManager.ttflist}
+    return _FAMILY_CACHE
 
 
 def resolve_fonts(rules: dict) -> dict:
@@ -68,16 +75,20 @@ def resolve_fonts(rules: dict) -> dict:
     chain is passed to rcParams as a list so matplotlib falls through per glyph.
     """
     spec = rules["export_spec"]["fonts"]
+    disable_cjk = str(os.environ.get("FIGURE_FONT_DISABLE_CJK", "")).strip() in ("1", "true", "yes")
+    cache_key = f"{disable_cjk}|{tuple(spec['latin'])}|{tuple(spec['cjk'])}|{spec['fallback']}"
+    if cache_key in _FONT_CACHE:
+        return dict(_FONT_CACHE[cache_key])
     have = _available_families()
     latin = next((f for f in spec["latin"] if f in have), spec["fallback"])
-    if str(os.environ.get("FIGURE_FONT_DISABLE_CJK", "")).strip() in ("1", "true", "yes"):
+    if disable_cjk:
         cjk = None
     else:
         cjk = next((f for f in spec["cjk"] if f in have), None)
     chain = [latin] if not cjk or cjk == latin else [latin, cjk]
     if spec["fallback"] not in chain:
         chain.append(spec["fallback"])
-    return {
+    result = {
         "latin": latin,
         "cjk": cjk,
         "chain": chain,
@@ -85,6 +96,8 @@ def resolve_fonts(rules: dict) -> dict:
         "pdf_fonttype": spec["pdf_fonttype"],
         "svg_fonttype": spec["svg_fonttype"],
     }
+    _FONT_CACHE[cache_key] = result
+    return dict(result)
 
 
 def apply_theme(rules: dict | None = None) -> dict:

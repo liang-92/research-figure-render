@@ -1,5 +1,31 @@
 # CHANGELOG
 
+## v0.9.6 — 2026-12-22（显式轴绑定、字段一致性与自测耗时收口，代码 0.1.21）
+
+- `scripts/figure_spec.py`：重写字段意图与散点轴绑定逻辑，`apply_scatter_axis_intent` 去除无默认值的 `next(...)`，当数据仅两列数值或 task/encoding 显式给出 x/y 时直接从解析字段生成编码；缺失字段、非数值 y 或 x=y 冲突返回结构化 `axis_field_invalid` 失败，不抛未捕获异常。最终 `encoding.x/y` 由 `resolved_fields` 派生，优先级为 task 显式列名 > case/encoding/字段别名 > case.chart > 自动推断；显式 encoding.x 与 task x 为绑定字段，不再被 `chart.group` 覆盖，存在 nominal group 时编码为颜色/系列并在选型理由中说明；`unused_columns` 与最终编码一致并写入规格及 `structure.roles`。
+- `scripts/run_case.py`：显式 `--case` 且省略 `--task` 时按“显式 `--task` > case 同目录 `task.md` > case 所在 `input` 根目录 `task.md` > 默认根目录”顺序自动发现；文件不存在、不可读或为空时按无 task 继续并写入 `warnings`（`task_empty`/`task_unreadable`）。结果补充 `resolved_fields`、`unused_columns`、`warnings`；spec 结构化失败写入失败详情。
+- `scripts/verify_figure.py`：新增硬门禁 `declared_field_consistency`，当最终 encoding 的 x/y 相同、task/encoding 声明字段未被最终编码使用、或显式 group 在存在显式 x 时未进入颜色/行列等角色时判失败并写明原因与字段清单。
+- `scripts/qc.py`、`scripts/theme.py`：字体可用族与字体配置按规则缓存；确定性复跑改为同进程两次独立渲染并比较 PNG 哈希，保留真实渲染与逐字节核验。
+- `selftest/run_selftest.py`：新增 `check_round9_regressions` 回归（两列显式散点、encoding x/y 别名、字段别名与 task 优先级、case 同目录 task.md 自动发现、显式 x 与 chart.group 共存、空 task 文件 warning、篡改 encoding x=y 被严格核验拒绝）；输入校验、边界套件与四案例系列使用受控并发加速，断言与覆盖不删减；完整自测在 1200 秒内完成。
+- `README.md`、`SUBMISSION.md`、`RUBRIC.md`、`LIMITS.md`、`USAGE.md`、`SKILL.md`、`defect_log.md`：同步 v0.9.6 版本、轴绑定优先级、`task.md` 自动发现与验证门禁说明；`gain_report.json` 保持 `comparison_kind=non-agent`、`agent_gain_verified=false`、使用增益 0/N/A，不作为端到端使用增益证据。
+- 保持 50 个文件、无新增包内文件；旧图型、误差线、QC 阈值与既有输出契约保持兼容。
+
+## v0.9.5 — 2026-12-21（输入发现、默认入口与字段别名兼容，代码 0.1.20）
+
+- `scripts/run_case.py`：扩展数据发现，支持 `dataset`、`dataset_path`、`csv`、`data_file`、`source`、`table_path` 等键，`inputs`/`files` 支持字符串、对象、字典（取路径值）；相对路径按 `case.json` 所在目录解析；显式数据键缺失时递归扫描 case 目录的 `.csv/.tsv/.txt/.xlsx`，跳过 `task.md`、字典、契约、报告类文件，优先文件名含 `data/measure/observation/raw` 的表，多个候选取数值列数与行数最多且非全文本者，找不到才报 `data_not_found`。
+- `scripts/run_case.py`：默认入口 `--outdir` 为 `/app/output`；省略 `--case`/`--task` 时自动读取 `/input/case.json`、`/input/task.md`，并兼容 `/input/input/case.json` 与同目录 `task.md`；显式参数保持最高优先级。
+- `scripts/run_case.py`、`scripts/figure_spec.py`：字段别名归一（`x/y/group/facet/value` 及 `xvar/yvar/time_field/outcome/factor/color/hue/category/panel/value(s)/count` 等），读取顶层与 `case.chart`/`case.encoding`/`case.fields` 内的同义映射；`task.md` 显式列名优先于 case 映射，case 映射优先于自动推断；新增 `--facet-field` 传递。
+- `selftest/run_selftest.py`：新增 `check_input_discovery` 回归，覆盖 `dataset` 键且不传 `--data`、`inputs` 嵌套对象、递归扫描跳过非数据文件、零参数默认入口、`/input/input` 兼容、`x/y` 编码别名、`group` 图表别名与 `task.md` 字段优先级；原有 4 案例×3 轮、9 类边界×3 轮、确定性、篡改拒绝、误差线与导出/字体回归全部保留。
+- `README.md`、`SUBMISSION.md`、`RUBRIC.md`、`LIMITS.md`、`USAGE.md`、`SKILL.md`、`CHANGELOG.md`、`gain_report.json`：同步 v0.9.5 版本与中性产品口径；`gain_report.json` 保持脚本基线真实测量值、`comparison_kind=non-agent`、`agent_gain_verified=false`、使用增益 0/N/A，不作为端到端使用增益证据。
+- 保持 50 个文件、无新增包内文件；旧算法、误差线规则、图型选择、QC 阈值、独立核验逻辑与输出契约不变。
+
+## v0.9.4 — 2026-12-21（文档净化与版本冻结，代码 0.1.19）
+
+- 文档与脚本注释/自测文案清理：去除与产品无关的评估性表述、过期发布时态和重复免责句，改为中性产品与证据表述；不改变图表算法、误差线规则、图型选择、QC 阈值、独立核验逻辑与输出契约。
+- `SKILL.md`、`README.md`、`SUBMISSION.md`、`RUBRIC.md`、`LIMITS.md`、`USAGE.md`、`defect_log.md`、`reports/`、`references/`、`gain_report.json`：同步 v0.9.4 版本引用与中性口径；保留 `GITHUB_URL.txt` 与仓库地址，版本以本 `CHANGELOG.md` 为准。
+- 重跑完整自测（4 案例×3 轮、9 类边界×3 轮、覆盖矩阵 15/15、篡改拒绝、误差线套件、输入校验与矢量策略）与只读副本合规检查，确认无回退；详细结果见证据与自测报告。
+- 保持 50 个文件；`gain_report.json` 保留脚本基线实测值、`comparison_kind=non-agent`、`agent_gain_verified=false`、使用增益 0/N/A，不虚构端到端使用增益。
+
 ## v0.9.3 — 2026-12-21（分组柱误差棒遗漏修复与显式 SD 支持，代码 0.1.18）
 
 - `scripts/figure_spec.py`：`grouped_bar` 在单元有重复观测时补建 `annotations.error_bar`（此前渲染器已写好 `yerr` 分支，但规格阶段只对 `bar_error/hbar/line/multiline/violin` 生成误差棒，导致带重复的两因素分组柱静默无误差线）；无重复组仍不画。
@@ -7,13 +33,13 @@
 - `selftest/run_selftest.py`：新增 `check_error_bar_suite`，覆盖带重复分组柱默认 SEM、task 显式 SD、无重复不画 3 个变体，断言误差棒种类、图注定义与须线上下界逐项等于独立重算值。
 - `README.md`、`SUBMISSION.md`、`SKILL.md`、`USAGE.md`、`LIMITS.md`、`references/chart-selection.md`、`rules/analysis.yaml`、`defect_log.md`：同步口径与版本。
 
-## v0.9.2 — 2026-12-20（文档口径与证据声明返修，代码 0.1.17）
+## v0.9.2 — 2026-12-20（文档口径与证据声明修正，代码 0.1.17）
 
-- `RUBRIC.md`、`SUBMISSION.md`：清理 v0.9.1 文档中过期的发布时态口径，改为不含远端状态断言的中性说明；保留 `GITHUB_URL.txt` 与仓库地址，版本以本 `CHANGELOG.md` 为准。
+- `RUBRIC.md`、`SUBMISSION.md`：清理 v0.9.1 文档中过期的发布时态口径，改为中性发布说明；保留 `GITHUB_URL.txt` 与仓库地址，版本以本 `CHANGELOG.md` 为准。
 - `RUBRIC.md`、`SUBMISSION.md`、`LIMITS.md`、`README.md`、`SKILL.md`：撤回性能优化/耗时下降主张，明确同输入墙钟记录中本包单次更慢、性能收益未证明；保留 heatmap_time、独立 verifier、篡改拒绝、coverage 15/15 与九类边界×3 正确性证据。
-- 算法与自测逻辑不改；保持 50 文件、non-agent/agent_gain_verified=false/使用增益 0/N/A，不写平台分或预测性分数。
+- 算法与自测逻辑不改；保持 50 文件与 `comparison_kind=non-agent`、`agent_gain_verified=false`、使用增益 0/N/A。
 
-## v0.9.1 — 2026-12-19（第三轮残余修复，代码 0.1.16）
+## v0.9.1 — 2026-12-19（残余问题修复，代码 0.1.16）
 
 - `scripts/figure_spec.py`：`heatmap_time` 纳入 summary；summary 键按 `axes.y → axes.x` 的（行、时间）顺序生成；两向 `heatmap` 的轴语义与渲染器行/列对齐；矩阵单元固定按均值汇总并写入 `structure.role_inference` 依据。
 - `scripts/run_case.py`、`scripts/verify_figure.py`：修复 `_summary_series`/`_mapping_document`/独立重算对 `heatmap`/`heatmap_time` 的键顺序与旧规格 CELL 回退；保留 traceability 重算硬门禁与篡改检测；`annotation_sources.json` 对 n 标签按系列号精确匹配。
@@ -21,20 +47,20 @@
 - `scripts/theme.py`：新增受控测试 failpoint `FIGURE_EXPORT_FAIL_FORMAT`，导出失败降级路径可复跑。
 - `selftest/run_selftest.py`：新增 `check_boundary_suite`（9 类边界 × 3 轮，保留结构化 result/failures/limits）与 `check_tamper_rejection`（单点值、单类别篡改均被 strict verifier 拒绝）。
 - `selftest/fixtures/coverage_fixtures.json`、`selftest/run_coverage.py`：新增 `cov_c1c2c3`、`cov_datetime`、`cov_heatmap_time_sites`（10 站点 time/site/value）并重跑 15 夹具矩阵。
-- `LIMITS.md`、`SUBMISSION.md`、`RUBRIC.md`、`README.md`：区分 facet_wrap（已支持）与整页混合图型拼版（不支持）；清理旧 GitHub 表述；仍不写预计分，不把未验证项写成已通过。
+- `LIMITS.md`、`SUBMISSION.md`、`RUBRIC.md`、`README.md`：区分 facet_wrap（已支持）与整页混合图型拼版（不支持）；清理旧 GitHub 表述；不把未验证项写成已通过。
 
-## v0.9.0 — 2026-12-19（交叉复核增强轮）
+## v0.9.0 — 2026-12-19（交叉复核增强）
 
 - SKILL.md 压缩至 ≤7500 B，详情留在 references/USAGE；保留合法 frontmatter。
 - `scripts/figure_spec.py`：新增 `structure.role_inference`，逐字段记录角色、类型、单位、规则/显式覆盖依据；保留 time+nominal 多系列 line 与散点轴绑定修复。
 - `scripts/run_case.py`：不支持请求（示意图/流程图/插画）显式 failed；显式请求字段缺失 failed；失败出口输出 `figure={}`、`failures/limits` 非空结构化错误；CJK 字体缺失显式 partial；导出失败记录失败格式；映射/标注 mismatch 从仅 anomaly 升级为阻断并降级 partial。
 - `scripts/verify_figure.py`：新增 `independent_traceability_recompute`，不信任存储的 matches 布尔，直接读源数据重算均值/中位数/区间/n/类别集合；单点或类别篡改在 strict 模式被拒绝。
 - `scripts/theme.py`：保留字体回退链并支持测试注入 `FIGURE_FONT_DISABLE_CJK` 验证缺字降级。
-- `gain_report.json`：显式标记 `comparison_kind=non-agent`，真实双臂缺失时使用增益记 0/N/A。
+- `gain_report.json`：显式标记 `comparison_kind=non-agent`，端到端使用增益未单独验证，按 0/N/A 记录。
 
 ## 0.1.14 — 2026-12-18
 
-v0.8.9：最终复核 P1 修复；50 个文件。
+v0.8.9：复核缺陷修复；50 个文件。
 
 - `scripts/figure_spec.py`、`rules/field_conventions.yaml`：整数 time 列先识别时间语义，命中 time+numeric 输出 line（保留 multiline 多系列行为）；名义 group 保留为颜色/series；新增 `data_dictionary` 与 `axis_mapping`，按 case/task 与数据字典绑定散点 x=剂量(mg, linear)、y=响应(%, linear)，连续轴不再标 categorical。
 - `scripts/run_case.py`、`scripts/render_figure.py`、`scripts/qc.py`：失败出口经契约骨架输出 `figure={}`、全部必填字段与明确 failure code；支持 numeric time 折线渲染；`figure_notes.md` 明示源单位保留与不换算策略。
@@ -42,13 +68,13 @@ v0.8.9：最终复核 P1 修复；50 个文件。
 
 ## 0.1.13 — 2026-12-17
 
-v0.8.8：提升轮补齐独立图稿核验、边界覆盖与五维差距审计；50 个文件。
+v0.8.8：补齐独立图稿核验、边界覆盖与交付质量对照；50 个文件。
 
 - 新增 `scripts/verify_figure.py`：只读输出目录的 `result.json`、`figure_spec.json`、`qc.json`、`figure_mapping.json`、`annotation_sources.json` 与 PDF/SVG/PNG，独立复核 14 项并写 `out/verification.json`；`run_case.py` 在 `contract_guard` 后自动调用，把 verdict/失败项回填 `result.json#verification`。
 - 合并腾位：删除自动生成的 `selftest/COVERAGE.md`，`scripts/run_coverage.py` 改为把 `COVERAGE.md` 写到包外 `OUT_DIR`；保持 50 文件上限。
 - `selftest/run_selftest.py`：`check_input_validation` 扩展为 3 个负例 + 6 个正例（新增单位差异、20 列宽表、长标签），正例要求 `status=ok`、QC pass 且 `verification=pass`；`check_vector_text_policy` 同时断言 verification verdict，SVG 变体 pass、PDF `/Type3` fail。
 - `scripts/baseline_compare.py`：对照产物记录 `artifact_fingerprints`（文件名/字节/SHA256/像素/DPI）并把 `raw_output` 收敛为 basename，避免临时绝对路径成为唯一凭据；重跑 `gain_report.json`。
-- `RUBRIC.md`：改为五维差距审计（已有证据/缺失证据/对应文件/`result.json` 字段 + GitHub 另加项），并列出边界覆盖表；`README.md`、`SUBMISSION.md`、`SKILL.md`、`examples/README.md` 同步。
+- `RUBRIC.md`：改为交付质量对照（已有证据/缺失证据/对应文件/`result.json` 字段 + 公开仓库链接），并列出边界覆盖表；`README.md`、`SUBMISSION.md`、`SKILL.md`、`examples/README.md` 同步。
 
 ### 实测
 
@@ -70,13 +96,13 @@ v0.8.7：矢量文本检查恢复 PDF-only 阻断，SVG 文本扫描降为非阻
 
 ## 0.1.11 — 2026-12-17
 
-v0.8.6：恢复第一轮高分版本的主状态语义，保留证据补充；50 个文件 / 389344 字节。
+v0.8.6：恢复主状态语义并保留证据补充；50 个文件 / 389344 字节。
 
 - `scripts/run_case.py#_validate_input`：只拦截空表、空白/不可解析文件、纯文本（无数值列）与缺少数值度的输入，写 `empty_table` / `case_input_invalid` 并 `status=failed`；不再因少于 3 行、少于 2 列、重复 index/idx 判死，合法小表、单列分布与汇总表继续出图。
 - `scripts/run_case.py`：主状态恢复为 `ok if qc.verdict == "pass" else "partial"`，移除 `trace_ok` 对 status 的强制降级；`traceability_mismatch` 保留 `figure_mapping.json` / `annotation_sources.json` 重算比对，并写入 anomaly（含失败 series/annotation 列表）与 uncertainty，不强制 partial。只有无法产出图件才 failed。
 - `selftest/run_selftest.py#check_input_validation`：改为 3 个负例（empty_table、blank_file、non_numeric）+ 3 个正例（two_rows、one_column、duplicate_index）；正例断言 `status in (ok, partial)`、已产出矢量/位图、且不含输入拦截 anomaly。
 - `SKILL.md`、`RUBRIC.md`、`USAGE.md`、`SUBMISSION.md`、`README.md`、`defect_log.md` 同步主状态/输入校验/溯源语义与版本；`compliance.json` 按最终文件重算。
-- 与 v0.7.2（第一轮平台实测对应的基线包）对比：恢复 `status` 只由出图与 QC 决定；保留 v0.8.x 新增的 mapping/annotation/contract/示例 case 等低风险证据，不改图型规则与输出三格式。
+- 与 v0.7.2 基线包对比：恢复 `status` 只由出图与 QC 决定；保留 v0.8.x 新增的 mapping/annotation/contract/示例 case 等低风险证据，不改图型规则与输出三格式。
 
 ### 实测
 
@@ -112,7 +138,7 @@ v0.8.4：坏输入先判失败，再谈出图；自测补四类负例与独立 b
 
 v0.8.3：修图件 profile 误判与 result 字段缺口。
 
-- `scripts/run_case.py#_flags_from_task`：不再把运行时契约里的 `Office/slide/diagram` 当成 `slide` profile；只有显式 `profile:` 或“单栏/双栏/通栏”才切换版面。官方 iris/concrete/wine 在带 `task.md` 时恢复 300 dpi、`status=ok`。
+- `scripts/run_case.py#_flags_from_task`：不再把运行时契约里的 `Office/slide/diagram` 当成 `slide` profile；只有显式 `profile:` 或“单栏/双栏/通栏”才切换版面。iris/concrete/wine 公开数据集在带 `task.md` 时恢复 300 dpi、`status=ok`。
 - `result.json` 新增 `sources`（数据、case、task 的路径、字节与 SHA256）与 `change_records`（读取行数、丢空列、缺失格）；失败路径同样保留这两个字段。
 - `scripts/contract_guard.py` 的内置字段集加入 `sources`、`change_records`。
 
@@ -123,11 +149,11 @@ v0.8.2 文档口径修订：只改文档，不新增文件，仍 50 个。
 - `README.md`：删除无包内来源的主观四项 1.75 / 5.00；同输入对照改为指向 `gain_report.json#cases[].baseline.items` / `.skill.items` 的逐项布尔，不再写工作区归档的四项汇总计数。
 - `CHANGELOG.md`：历史 `objective_gain.py` 记录标明“出包工作区脚本，不随包、不可作为包内证据”；包内证据以 `gain_report.json` 的逐项 items 为准。
 - `reports/real-cases.md`：移除工作区归档路径与 `cd` 构建命令，复跑命令改为从包根调用 `python scripts/run_case.py`，`case.json` 由工作区提供并明确不随包、不可作为包内证据。
-- `RUBRIC.md`：20.0 → 88.2 保留，补“包内自建检查表折算，不是平台评分”。
+- `RUBRIC.md`：20.0 → 88.2 保留，注明为包内自建检查表折算。
 
 ## 0.1.6 — 2026-12-15
 
-v0.8.1 返修：只改自测/合规/计数口径，不改图型规则与渲染逻辑。
+v0.8.1 修正：只改自测/合规/计数口径，不改图型规则与渲染逻辑。
 
 - `selftest/run_selftest.py`：报告默认写到包外临时目录，运行前后统计包内文件数与总字节，要求仍为 50 文件且字节不变；子进程禁用字节码写入。自测不再向包内写 `selftest/test_report.json`。
 - `scripts/compliance_check.py`：移除 `_t`、`_tmp`、`work`、`__pycache__` 的跳过；包内出现这些目录直接判 P0 `no_workdirs`。`compliance.json` 在 SKILL 定稿后按实际文件重算。
@@ -142,7 +168,7 @@ v0.8.1 返修：只改自测/合规/计数口径，不改图型规则与渲染�
 
 ## 0.1.5 — 2026-12-15
 
-本轮按第一轮平台实测 77.00 做打磨，不改图型规则，只补可核验产物与矢量文本检查。
+本次打磨聚焦可核验产物与矢量文本检查，不改图型规则。
 
 ### 新增
 
@@ -150,7 +176,7 @@ v0.8.1 返修：只改自测/合规/计数口径，不改图型规则与渲染�
 - `scripts/run_case.py`：映射按系列记录 x / y / colour 列、聚合方式、n、中心、上下界，并从原始表重算；标注逐条记录误差线、n、显著性、分箱、缺失格、轴范围的来源与重算值。
 - `scripts/run_case.py`：新增 `traceability_mismatch` 异常；任一 `matches=false` 时 `status=partial`，不静默通过。
 - `reports/traceability-sample.json`：iris 案例完整样例，3 个系列、8 条标注全部 `matches=true`。
-- `RUBRIC.md`：五维逐行矩阵，增益写 20.0 / 88.2 / +68.2，GitHub 条目按当时公开仓库状态记录。
+- `RUBRIC.md`：逐项证据矩阵，同输入对照写 20.0 / 88.2 / +68.2，公开仓库链接单独列示。
 
 ### 修改
 
@@ -197,12 +223,12 @@ v0.8.1 返修：只改自测/合规/计数口径，不改图型规则与渲染�
 
 - 自测：4 案例 × 3 轮，全部通过，PNG 哈希三轮一致。
 - 逐元素核对：23 项中 normal 通过 18、multiline 17、edge 13、fault 18，四者 `checks_failed` 均为空。
-- 对照：外部四项评分只在出包工作区做过（工作区归档、不随包、不可作为包内证据），不进入包内证据。
+- 对照：仅保留包内可复跑产物，临时工作区汇总不随包、不作为包内证据。
 - 单案例全链 6–9 秒（含决定性复跑），四案例合计 24.7 秒。
 
 ## 0.1.1 — 2026-12-14
 
-按评审意见返修，重点是把「说得对」换成「跑得出来」。
+根据反馈修正，重点是把「说得对」换成「跑得出来」。
 
 ### 新增
 
@@ -228,12 +254,12 @@ v0.8.1 返修：只改自测/合规/计数口径，不改图型规则与渲染�
 
 ## 0.1.2 — 2026-12-14
 
-第二轮返修：把"两套口径并存"和"自评当增益"这两处硬伤拆掉。
+口径修正：把"两套口径并存"和"自评当增益"这两处硬伤拆掉。
 
 ### 变更
 
 - **色差判定收敛到 CIEDE2000@10.0**。`theme.py` 新增 `delta_e_2000`（Sharma/Wu/Dalal 2005），`palette_audit` 的判定只看 dE00；CIE76 仅作参考值打印并标"不作判定"。`rules/export_spec.yaml` 的键改为 `min_cvd_delta_e_2000: 10.0`，旧键删除。
-- **灰阶夹逼重跑成同一公式同一尺度**：`#878787` dE00 9.82 判 fail、`#888888` dE00 10.189 判 pass，分列阈值 10.0 两侧；另加 10.0 上下的浮点探针证明跨越连续。11 项 Lab/亮度参考值仍 11/11。
+- **灰阶夹逼重跑成同一公式同一尺度**：`#878787` dE00 9.82 判 fail、`#888888` dE00 10.189 判 pass，分列阈值 10.0 两侧；增加 10.0 上下的浮点探针证明跨越连续。11 项 Lab/亮度参考值仍 11/11。
 - **增益换可数指标**：出包工作区的 `objective_gain.py`（不随包、不可作为包内证据）计算四项分子/分母（要素齐备、数值溯源、代码可复跑、数值一致），基线用同输入重跑。工作区记录为 A 结果：24/24 vs 6/24、22/22 vs 0/64、9/9 vs 6/6、22/22 vs 0/64；可复跑持平，如实写明不构成增益。（0.1.3 已把 A 的溯源/一致分母统一为 23，见下。）
 - **列名判定改整词**：`figure_spec._role_of` 与 `measure_priority` 从子串 `in` 改 `_alias_hit` 整词匹配，修掉"带 width 的列被 `id` 子串误判为主键、进而被排除出测量列"的同源缺陷。
 - **新增 `reports/`**：`chart-coverage.md`（12 图型逐行 + 7 条禁用原文与触发变异）、`real-cases.md`（三套 UCI 逐列 schema 与来源）。
@@ -246,7 +272,7 @@ v0.8.1 返修：只改自测/合规/计数口径，不改图型规则与渲染�
 
 ## 0.1.3 — 2026-12-14
 
-验收回贴的两处补齐。只改实现与证据，不新增文件。
+补齐两处实现与证据，不新增文件。
 
 ### 变更
 

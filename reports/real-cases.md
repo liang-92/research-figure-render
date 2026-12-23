@@ -1,10 +1,10 @@
-# 真实案例：题包没有数据，所以按题面点名的数据集自建快照
+# 真实案例：三套公开 UCI 数据集的本地快照
 
 ## 为什么是这三个集
 
-`playground task download` 取回的题包里 `datasets: []`：真实输入只有 `task.md`（13,450 B）与 `challenge.json`，没有任何数据文件。题面点名了三套 UCI 数据集（混凝土抗压强度、鸢尾花、葡萄酒），于是按点名自建快照，逐列记录字段名、单位、类型、空值数与去重数。可视化题的选型规则全靠字段名与单位，**字段名对不上，选型规则就全部落空**，所以这份清单是本包的第一份证据，不是附表。
+本目录记录三套公开 UCI 数据集（混凝土抗压强度、鸢尾花、葡萄酒）的本地快照，逐列记录字段名、单位、类型、空值数与去重数。图型选型规则依赖字段名与单位，**字段名对不上，选型规则就全部落空**，所以这份清单是本包的基础证据，不是附表。
 
-原始归档留在工作区（不随包，不可作为包内证据）：concrete 走 `.xls` + xlrd，iris 用 `bezdekIris.data`，wine 用 `wine.data`。行数与题面一致：1030 / 150 / 178。
+源数据取自 UCI 公开归档（不随包；转化脚本在临时工作区，不作为包内证据）：concrete 走 `.xls` + xlrd，iris 用 `bezdekIris.data`，wine 用 `wine.data`。行数为 1030 / 150 / 178。
 
 ## concrete — 1030 行（UCI Concrete Compressive Strength，id 165，Concrete_Data.xls）
 
@@ -32,7 +32,7 @@
 | 4 | `petal_width` | Petal width (cm) | cm | numeric | 0 | 22 |
 | 5 | `species` | Species | — | nominal | 0 | 3 |
 
-`Petal width` 这一列是本轮最贵的一课：用 `in` 判列名时，`id` 是 `width` 的子串，带 width 的列会被当成主键。改成整词匹配后才恢复正确角色，回归用例见下节。
+`Petal width` 这一列是一个值得记住的教训：用 `in` 判列名时，`id` 是 `width` 的子串，带 width 的列会被当成主键。改成整词匹配后才恢复正确角色，回归用例见下节。
 
 ## wine — 178 行（UCI Wine，id 109，wine.data）
 

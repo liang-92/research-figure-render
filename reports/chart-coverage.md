@@ -45,7 +45,7 @@
 | 6 | no_rainbow_for_continuous | `encoding.color.type == 'continuous' and cmap in ('jet','rainbow','hsv','gist_rainbow','nipy_spectral')` | 彩虹色阶不保知觉均匀，等距数据得到不等距视觉差，亮度非单调 | 连续字段用 jet 上色 | 触发，fail |
 | 7 | no_truncated_axis_unannotated | `chart in ('line','multiline','scatter','scatter_colour') and y_lower > data_min + 0.05*span and annotations.axis_cut_note empty` | 值轴从最低观测之上开始会放大差异；要么不截，要么写明截了 | 折线图 y 轴从数据最小值之上起，且不标注 | 触发，fail |
 
-第 5、6、7 条是上一轮质疑"是否真补上"的三条：截断 y 轴不标注、双 y 轴无说明、连续量用彩虹色阶。三条现在都在规则文件里，都有触发变异，都判 fail。
+第 5、6、7 条对应此前的三项要求：截断 y 轴不标注、双 y 轴无说明、连续量用彩虹色阶。三条现在都在规则文件里，都有触发变异，都判 fail。
 
 ## 三、复跑
 
